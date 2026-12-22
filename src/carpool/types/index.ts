@@ -51,3 +51,13 @@ export interface RideRequest {
   notes?: string;
   created_at: any;
 }
+
+export interface SystemLog {
+  id: string;
+  user_id: string;
+  user_name: string;
+  action: string;
+  details: string;
+  type: 'info' | 'warning' | 'success' | 'error';
+  created_at: any;
+}

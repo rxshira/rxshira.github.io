@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { doc, setDoc, serverTimestamp, increment } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db } from '../../lib/firebase';
 import { storage } from '../../lib/firebaseStorage';
@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { MapPin, Phone, Car, Clock, Info, Upload, FileText, CheckCircle, Briefcase, AlertCircle } from 'lucide-react';
 import { GoogleDistanceService } from '../lib/googleService';
+import { logSystemAction } from '../lib/logging';
 
 const ProfileForm = () => {
   const { user, carpoolUser, refreshCarpoolUser } = useAuth();
@@ -97,6 +98,8 @@ const ProfileForm = () => {
       }
 
       const userRef = doc(db, 'carpool_users', user.uid);
+      const newCount = (carpoolUser?.submission_count || 0) + 1;
+
       await setDoc(userRef, {
         ...formData,
         id: user.uid,
@@ -104,11 +107,14 @@ const ProfileForm = () => {
         latitude: coords.lat,
         longitude: coords.lng,
         access_status: 'pending', // Re-enter pending state
-        submission_count: increment(1),
+        submission_count: newCount,
         created_at: carpoolUser?.created_at || serverTimestamp()
       }, { merge: true });
 
+      await logSystemAction(user.uid, formData.full_name, 'profile_submitted', `User submitted profile for verification (Attempt #${newCount}).`, 'info');
+
       await refreshCarpoolUser();
+
       navigate('/carpool/map');
     } catch (error: any) {
       alert(`Save failed: ${error.message}`);

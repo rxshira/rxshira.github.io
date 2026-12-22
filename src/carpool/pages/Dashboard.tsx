@@ -8,6 +8,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { MapPin, Clock, Users, Car, Shield, Search, ArrowRight, Activity, CheckCircle, MoreVertical, Send, Bell, X, Calendar, Mail, Undo2 } from 'lucide-react';
 import MapView from '../components/MapView';
 import { GoogleDistanceService } from '../lib/googleService';
+import { logSystemAction } from '../lib/logging';
 
 const Dashboard = () => {
   const { user, carpoolUser, logout, refreshCarpoolUser } = useAuth();
@@ -49,7 +50,6 @@ const Dashboard = () => {
       snap.forEach(doc => users.push(doc.data() as CarpoolUser));
       setAllUsers(users);
     });
-
     const qPools = query(collection(db, 'carpools'));
     const unsubPools = onSnapshot(qPools, (snap) => {
       const pools: Carpool[] = [];
@@ -58,10 +58,8 @@ const Dashboard = () => {
       const myPool = pools.find(p => p.member_ids.includes(user?.uid || ''));
       setMyCarpool(myPool || null);
     });
-
     let unsubIncoming = () => {};
     let unsubSent = () => {};
-
     if (user?.uid) {
       const qIncoming = query(collection(db, 'ride_requests'), where('receiver_id', '==', user.uid), where('status', '==', 'pending'));
       unsubIncoming = onSnapshot(qIncoming, (snap) => {
@@ -69,7 +67,6 @@ const Dashboard = () => {
         snap.forEach(doc => reqs.push({ id: doc.id, ...doc.data() } as RideRequest));
         setIncomingRequests(reqs);
       });
-
       const qSent = query(collection(db, 'ride_requests'), where('sender_id', '==', user.uid), where('status', '==', 'pending'));
       unsubSent = onSnapshot(qSent, (snap) => {
         const reqs: RideRequest[] = [];
@@ -77,7 +74,6 @@ const Dashboard = () => {
         setSentRequests(reqs);
       });
     }
-
     return () => { unsubUsers(); unsubPools(); unsubIncoming(); unsubSent(); };
   }, [user]);
 
@@ -111,12 +107,14 @@ const Dashboard = () => {
     if (!window.confirm("Cancel this request?")) return;
     try {
       await deleteDoc(doc(db, 'ride_requests', requestId));
+      await logSystemAction(user?.uid || 'system', carpoolUser?.full_name || 'User', 'request_cancelled', `Cancelled a pending ride request.`, 'warning');
     } catch (err) { console.error("Cancel failed", err); }
   };
 
   const handleAcceptRequest = async (req: RideRequest) => {
     try {
       await updateDoc(doc(db, 'ride_requests', req.id), { status: 'accepted' });
+      const sender = allUsers.find(u => u.id === req.sender_id);
       let targetPool = carpools.find(p => p.member_ids.includes(user?.uid) || p.member_ids.includes(req.sender_id));
       if (targetPool) {
         await updateDoc(doc(db, 'carpools', targetPool.id), { member_ids: arrayUnion(user?.uid, req.sender_id), accepted_ids: arrayUnion(user?.uid, req.sender_id), status: 'active' });
@@ -126,6 +124,7 @@ const Dashboard = () => {
         const newPoolRef = doc(collection(db, 'carpools'));
         await setDoc(newPoolRef, { id: newPoolRef.id, driver_id: driverId, member_ids: [driverId, riderId], pickup_order: [riderId], accepted_ids: [driverId, riderId], status: 'active', created_at: serverTimestamp() });
       }
+      await logSystemAction(user?.uid || 'system', carpoolUser?.full_name || 'User', 'ride_accepted', `Accepted ride request from ${sender?.full_name || 'intern'}.`, 'success');
       alert("Ride confirmed!");
       setShowNotifications(false);
     } catch (err) { console.error(err); }
@@ -145,6 +144,7 @@ const Dashboard = () => {
   const handleSendRequest = async (targetUser: CarpoolUser) => {
     try {
       await addDoc(collection(db, 'ride_requests'), { sender_id: user?.uid, receiver_id: targetUser.id, type: carpoolUser?.has_car ? 'drive_offer' : 'pickup_request', status: 'pending', created_at: serverTimestamp() });
+      await logSystemAction(user?.uid || 'system', carpoolUser?.full_name || 'User', 'request_sent', `Sent request to ${targetUser.full_name}.`, 'info');
       alert("Request sent!");
       setActiveMenuId(null);
     } catch (err) { console.error(err); }
@@ -177,9 +177,8 @@ const Dashboard = () => {
         {[ { label: 'Total', val: filteredUsers.length, color: 'text-pink' }, { label: 'Drivers', val: filteredUsers.filter(u=>u.has_car).length, color: '' }, { label: 'Riders', val: filteredUsers.filter(u=>!u.has_car).length, color: '' }, { label: 'Matched', val: filteredUsers.filter(u => carpools.some(p => p.member_ids.includes(u.id))).length, color: 'text-pink' } ].map((s, i) => (
           <div key={i} className="flex-1 p-3 px-5 border-r border-white/10"><div className={`text-xl font-semibold tracking-tighter ${s.color}`}>{s.val}</div><div className="text-[9px] text-white/40 font-mono uppercase mt-0.5">{s.label}</div></div>
         ))}
-        <div className="flex-1 p-3 px-5 flex items-center justify-between">
+        <div className="flex-1 p-3 px-5 flex items-center justify-between text-white">
           <select value={viewArrivalTime} onChange={(e) => setViewArrivalTime(e.target.value)} className="bg-transparent text-xl font-semibold text-white outline-none cursor-pointer"><option value="08:00" className="bg-black text-white">08:00 AM</option><option value="08:30" className="bg-black text-white">08:30 AM</option><option value="09:00" className="bg-black text-white">09:00 AM</option><option value="09:30" className="bg-black text-white">09:30 AM</option></select>
-          {viewArrivalTime !== carpoolUser?.preferred_arrival_time && <button disabled={isUpdatingTime} className="bg-pink text-white text-[10px] font-bold px-3 py-1.5 rounded-sm uppercase tracking-widest">Set Time</button>}
         </div>
       </div>
 
@@ -237,7 +236,6 @@ const Dashboard = () => {
                   <button onClick={() => setShowNotifications(false)}><X className="w-3.5 h-3.5" /></button>
                 </div>
                 <div className="space-y-4 max-h-[60vh] overflow-y-auto no-scrollbar">
-                  {/* Incoming */}
                   {incomingRequests.length > 0 && (
                     <div className="space-y-2">
                       <p className="text-[8px] text-white/30 uppercase font-bold tracking-widest">Incoming Requests</p>
@@ -255,7 +253,6 @@ const Dashboard = () => {
                       })}
                     </div>
                   )}
-                  {/* Sent */}
                   {sentRequests.length > 0 && (
                     <div className="space-y-2">
                       <p className="text-[8px] text-white/30 uppercase font-bold tracking-widest">Sent by you</p>
