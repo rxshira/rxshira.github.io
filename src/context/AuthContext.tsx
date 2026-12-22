@@ -9,7 +9,8 @@ import {
   User as FirebaseUser 
 } from 'firebase/auth';
 import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db, isConfigValid } from '../lib/firebase';
+import { db, isConfigValid } from '../lib/firebase';
+import { auth } from '../lib/firebaseAuth';
 import { CarpoolUser } from '../carpool/types';
 
 interface AuthContextType {

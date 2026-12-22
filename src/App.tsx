@@ -1,21 +1,29 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { HashRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import Hero from './components/Hero';
 import ItemSection from './components/ItemSection';
-import About from './components/About';
 import Footer from './components/Footer';
 import TwinklingStars from './components/TwinklingStars';
 import MeteorShower from './components/MeteorShower';
 import MeteorCursor from './components/MeteorCursor';
 import Expandable from './components/Expandable';
-import AllProjects from './components/AllProjects';
-import Login from './pages/Login';
-import Admin from './pages/Admin';
-import CarpoolApp from './carpool/CarpoolApp';
 import { useData } from './context/DataContext';
 import GlowWrapper from './components/GlowWrapper';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+
+// Secondary routes load on demand so the homepage doesn't download the admin
+// panel, the carpool app (Google Maps) and friends up front.
+const About = lazy(() => import('./components/About'));
+const AllProjects = lazy(() => import('./components/AllProjects'));
+const Login = lazy(() => import('./pages/Login'));
+const Admin = lazy(() => import('./pages/Admin'));
+const CarpoolApp = lazy(() => import('./carpool/CarpoolApp'));
+const AuthLayout = lazy(() => import('./components/AuthLayout'));
+
+// The cursor trail only makes sense with a mouse; skip it on touch devices.
+const hasFinePointer =
+  typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 // Normalise course codes so they all line up: a bare 5-digit code (e.g. "15451")
 // displays as "15-451", matching the hyphenated ones.
@@ -289,9 +297,13 @@ const AppContent = () => {
   if (isCarpool) {
     return (
       <div className="carpool-isolated-root bg-black min-h-screen text-white antialiased">
-        <Routes>
-          <Route path="/carpool/*" element={<CarpoolApp />} />
-        </Routes>
+        <Suspense fallback={null}>
+          <Routes>
+            <Route element={<AuthLayout />}>
+              <Route path="/carpool/*" element={<CarpoolApp />} />
+            </Route>
+          </Routes>
+        </Suspense>
       </div>
     );
   }
@@ -300,18 +312,22 @@ const AppContent = () => {
     <div className="min-h-screen bg-bg text-white font-body antialiased relative overflow-x-hidden">
       <TwinklingStars />
       <MeteorShower />
-      <MeteorCursor />
-      
+      {hasFinePointer && <MeteorCursor />}
+
+      <Suspense fallback={<div className="min-h-screen" />}>
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/about" element={<About />} />
         <Route path="/projects" element={<AllProjects />} />
         <Route path="/research" element={<AllProjects category="research" />} />
         <Route path="/work" element={<AllProjects category="work" />} />
-        <Route path="/admin/login" element={<Login />} />
-        <Route path="/admin" element={<Admin />} />
-        <Route path="/carpool/*" element={<CarpoolApp />} />
+        <Route element={<AuthLayout />}>
+          <Route path="/admin/login" element={<Login />} />
+          <Route path="/admin" element={<Admin />} />
+          <Route path="/carpool/*" element={<CarpoolApp />} />
+        </Route>
       </Routes>
+      </Suspense>
 
       <Footer />
     </div>
