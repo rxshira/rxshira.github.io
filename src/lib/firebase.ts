@@ -1,7 +1,9 @@
 import { initializeApp, FirebaseApp, getApp, getApps } from "firebase/app";
-import { getAuth, Auth } from "firebase/auth";
 import { getFirestore, Firestore } from "firebase/firestore";
-import { getStorage, FirebaseStorage } from "firebase/storage";
+
+// Core Firebase app + Firestore, needed by the public homepage.
+// Auth and Storage live in ./firebaseAuth and ./firebaseStorage so they are only
+// downloaded by the admin and carpool pages that use them.
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -12,10 +14,8 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID
 };
 
-let app: FirebaseApp;
-let auth: Auth;
+let app: FirebaseApp | null = null;
 let db: Firestore;
-let storage: FirebaseStorage;
 
 // Validation: Check if we have the critical keys
 const isConfigValid = !!(firebaseConfig.apiKey && 
@@ -26,21 +26,16 @@ const isConfigValid = !!(firebaseConfig.apiKey &&
 try {
   if (isConfigValid) {
     app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
-    auth = getAuth(app);
     db = getFirestore(app);
-    storage = getStorage(app);
     console.log("✅ Firebase initialized successfully.");
   } else {
     console.warn("⚠️ Firebase configuration is missing or invalid. Running in local mode.");
-    auth = { onAuthStateChanged: () => () => {} } as any;
     db = {} as any;
-    storage = {} as any;
   }
 } catch (error) {
   console.error("❌ Firebase initialization failed:", error);
-  auth = { onAuthStateChanged: () => () => {} } as any;
+  app = null;
   db = {} as any;
-  storage = {} as any;
 }
 
-export { auth, db, storage, isConfigValid };
+export { app, db, isConfigValid };

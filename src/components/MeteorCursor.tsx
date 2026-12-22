@@ -1,74 +1,99 @@
-import { useEffect, useState, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
+const MAX_AGE = 20;
+const MAX_POINTS = 30;
+
+interface TrailPoint {
+  x: number;
+  y: number;
+  age: number;
+}
+
+/**
+ * Meteor-style cursor trail, drawn on a single canvas.
+ *
+ * The animation loop only runs while there is a trail to draw: it starts on
+ * mousemove and stops once every point has faded. It never touches React
+ * state, so moving the mouse does not re-render anything. Not mounted at all
+ * on touch-only devices (see App).
+ */
 const MeteorCursor = () => {
-  const [trail, setTrail] = useState<{ x: number, y: number, id: number, age: number }[]>([]);
-  const lastPos = useRef({ x: 0, y: 0 });
-  const mousePos = useRef({ x: 0, y: 0 });
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      mousePos.current = { x: e.clientX, y: e.clientY };
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+
+    const glow =
+      getComputedStyle(document.documentElement).getPropertyValue('--pink').trim() || '#ff006e';
+
+    let trail: TrailPoint[] = [];
+    let raf = 0;
+    let lastX = NaN;
+    let lastY = NaN;
+
+    const resize = () => {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
 
-    const animate = () => {
-      setTrail(prev => {
-        // Age all points
-        const aged = prev.map(p => ({ ...p, age: p.age + 1 })).filter(p => p.age < 20);
-        
-        // Add new point if mouse moved
-        const moved = Math.abs(mousePos.current.x - lastPos.current.x) > 0.5 || 
-                      Math.abs(mousePos.current.y - lastPos.current.y) > 0.5;
-        
-        if (moved) {
-          const newPoint = { ...mousePos.current, id: Math.random(), age: 0 };
-          lastPos.current = { ...mousePos.current };
-          return [newPoint, ...aged].slice(0, 30);
-        }
-        return aged;
-      });
-      requestAnimationFrame(animate);
+    const draw = () => {
+      ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'white';
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 10;
+      for (let i = 0; i < trail.length - 1; i++) {
+        const p = trail[i];
+        const next = trail[i + 1];
+        if (Math.hypot(next.x - p.x, next.y - p.y) < 1) continue;
+        ctx.globalAlpha = (MAX_AGE - p.age) / 25;
+        ctx.lineWidth = Math.max(1, 3 - p.age * 0.15);
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(next.x, next.y);
+        ctx.stroke();
+      }
     };
 
-    const raf = requestAnimationFrame(animate);
-    window.addEventListener('mousemove', handleMouseMove);
-    
+    const tick = () => {
+      trail = trail
+        .map((p) => ({ ...p, age: p.age + 1 }))
+        .filter((p) => p.age < MAX_AGE);
+      draw();
+      raf = trail.length > 0 ? requestAnimationFrame(tick) : 0;
+    };
+
+    const onMove = (e: MouseEvent) => {
+      if (Math.abs(e.clientX - lastX) <= 0.5 && Math.abs(e.clientY - lastY) <= 0.5) return;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      trail.unshift({ x: e.clientX, y: e.clientY, age: 0 });
+      if (trail.length > MAX_POINTS) trail.length = MAX_POINTS;
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+
+    resize();
+    window.addEventListener('resize', resize);
+    window.addEventListener('mousemove', onMove, { passive: true });
+
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('resize', resize);
+      window.removeEventListener('mousemove', onMove);
       cancelAnimationFrame(raf);
     };
   }, []);
 
   return (
-    <div className="fixed inset-0 pointer-events-none z-[9999]">
-      {trail.map((point, i) => {
-        const nextPoint = trail[i + 1];
-        if (!nextPoint) return null;
-
-        const dx = nextPoint.x - point.x;
-        const dy = nextPoint.y - point.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        const angle = Math.atan2(dy, dx) * (180 / Math.PI);
-
-        if (dist < 1) return null;
-
-        return (
-          <div 
-            key={point.id}
-            className="absolute origin-left rounded-full"
-            style={{
-              left: point.x,
-              top: point.y,
-              width: `${dist + 2}px`,
-              height: `${Math.max(1, 3 - point.age * 0.15)}px`,
-              backgroundColor: 'white',
-              opacity: (20 - point.age) / 25,
-              transform: `rotate(${angle}deg)`,
-              boxShadow: `0 0 10px var(--pink)`,
-            }}
-          />
-        );
-      })}
-    </div>
+    <canvas
+      ref={canvasRef}
+      className="fixed inset-0 pointer-events-none z-[9999]"
+      style={{ width: '100vw', height: '100vh' }}
+      aria-hidden="true"
+    />
   );
 };
 

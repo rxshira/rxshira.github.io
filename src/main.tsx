@@ -3,7 +3,6 @@ import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
 import './styles/index.css'
 import { DataProvider } from './context/DataContext'
-import { AuthProvider } from './context/AuthContext'
 
 // Global error handler to prevent silent "black screen" crashes
 window.onerror = function(message, source, lineno, colno, error) {
@@ -26,10 +25,8 @@ if (!rootElement) throw new Error('Failed to find the root element');
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
-    <AuthProvider>
-      <DataProvider>
-        <App />
-      </DataProvider>
-    </AuthProvider>
+    <DataProvider>
+      <App />
+    </DataProvider>
   </React.StrictMode>,
 )

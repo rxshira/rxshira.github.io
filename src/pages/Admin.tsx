@@ -6,7 +6,7 @@ import { Plus, Trash2, Save, X, LogOut, LayoutGrid, BookOpen, Award, Heart, Chev
 import { Project, Award as AwardType, Volunteering, Teaching } from '../context/DataContext';
 
 const Admin = () => {
-  const { user, logout, isAdmin } = useAuth();
+  const { user, logout, isAdmin, loading: authLoading } = useAuth();
   const {
     projects, work, research,
     addItem, updateItem, deleteItem, moveItem,
@@ -33,8 +33,10 @@ const Admin = () => {
   const [localSettings, setLocalSettings] = useState(settings);
 
   useEffect(() => {
+    // Wait for Firebase to restore the session before deciding to bounce to login.
+    if (authLoading) return;
     if (!user || !isAdmin) navigate('/admin/login');
-  }, [user, isAdmin, navigate]);
+  }, [authLoading, user, isAdmin, navigate]);
 
   useEffect(() => {
     setLocalSettings(settings);
