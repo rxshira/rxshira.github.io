@@ -6,9 +6,10 @@ import { db } from '../../lib/firebase';
 import { storage } from '../../lib/firebaseStorage';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { MapPin, Phone, Car, Clock, Info, Upload, FileText, CheckCircle, Briefcase, AlertCircle } from 'lucide-react';
-import { GoogleDistanceService } from '../lib/googleService';
+import { MapPin, Phone, Car, Info, Upload, FileText, CheckCircle, AlertCircle } from 'lucide-react';
+import { geocode, GeocodeError } from '../lib/geoService';
 import { logSystemAction } from '../lib/logging';
+import { describeError, isPermissionDenied } from '../lib/errors';
 
 const ProfileForm = () => {
   const { user, carpoolUser, refreshCarpoolUser } = useAuth();
@@ -66,15 +67,20 @@ const ProfileForm = () => {
       alert("Security: Only images (JPG, PNG, WEBP) accepted.");
       return;
     }
+    if (file.size >= 10 * 1024 * 1024) { // storage.rules limit
+      alert("That image is too large. Please upload one under 10 MB.");
+      return;
+    }
     setUploading(true);
     try {
-      const fileName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_')}`;
+      const fileName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '_').slice(-100)}`;
       const storageRef = ref(storage, `offers/${user.uid}/${fileName}`);
-      const uploadResult = await uploadBytes(storageRef, file);
+      const uploadResult = await uploadBytes(storageRef, file, { contentType: file.type });
       const url = await getDownloadURL(uploadResult.ref);
       setFormData(prev => ({ ...prev, offer_letter_url: url }));
-    } catch (error: any) {
-      alert(`Upload failed: ${error.message}`);
+    } catch (error) {
+      console.error('Offer letter upload failed', error);
+      alert(`Upload failed: ${describeError(error, 'Please try again.')}`);
     } finally { setUploading(false); }
   };
 
@@ -88,22 +94,26 @@ const ProfileForm = () => {
 
     setLoading(true);
     try {
-      const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || import.meta.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
       let coords = { lat: carpoolUser?.latitude || 37.3382, lng: carpoolUser?.longitude || -121.8863 };
-      if (apiKey && (formData.address || formData.zip_code)) {
+      if (formData.address || formData.zip_code) {
         try {
-          const res = await GoogleDistanceService.geocode(formData.address || formData.zip_code, apiKey);
-          if (res) coords = res;
-        } catch (e) {}
+          coords = await geocode([formData.address, formData.zip_code]);
+        } catch (e) {
+          const reason = e instanceof GeocodeError ? e.message : 'The address lookup failed.';
+          const fallback = carpoolUser?.latitude ? 'your previously saved location' : 'an approximate San Jose location';
+          if (!window.confirm(`${reason}\n\nSave anyway? Your map pin will use ${fallback} until the address can be found.`)) return;
+        }
       }
 
       const userRef = doc(db, 'carpool_users', user.uid);
       const newCount = (carpoolUser?.submission_count || 0) + 1;
 
+      // firestore.rules: own doc only, status may only go back to 'pending',
+      // submission_count may only go up by one, admin fields are untouched.
       await setDoc(userRef, {
         ...formData,
         id: user.uid,
-        email: user.email,
+        email: carpoolUser?.email || user.email || '',
         latitude: coords.lat,
         longitude: coords.lng,
         access_status: 'pending', // Re-enter pending state
@@ -116,8 +126,11 @@ const ProfileForm = () => {
       await refreshCarpoolUser();
 
       navigate('/carpool/map');
-    } catch (error: any) {
-      alert(`Save failed: ${error.message}`);
+    } catch (error) {
+      console.error('Profile save failed', error);
+      alert(isPermissionDenied(error)
+        ? 'Save failed: your profile can no longer be resubmitted from here (or a field is invalid). Please contact the site administrator.'
+        : `Save failed: ${describeError(error, 'Please try again.')}`);
     } finally { setLoading(false); }
   };
 

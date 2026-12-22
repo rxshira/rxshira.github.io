@@ -1,81 +1,41 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { projects as sampleItems, Project } from '../data/projects';
 import { courses as initialCourses, Course } from '../data/courses';
 import { awards as initialAwards, Award } from '../data/awards';
 import { volunteering as initialVolunteering, Volunteering } from '../data/volunteering';
-import { doc, onSnapshot, runTransaction } from 'firebase/firestore';
+import { teaching as initialTeaching, Teaching } from '../data/teaching';
+import { settings as initialSettings, SiteSettings } from '../data/settings';
+import { doc, onSnapshot, runTransaction, DocumentData } from 'firebase/firestore';
 import { db, isConfigValid } from '../lib/firebase';
+import {
+  SaveError, keyOf, moveByKey, sameContent, approxDocBytes, DOC_SAFE_BYTES,
+  normalizeList, dedupeByKey, fixProject, fixVolunteering, fixPlain, toSaveError, withTimeout,
+} from '../lib/siteContent';
 
-export type { Project, Course, Award, Volunteering };
+export type { Project, Course, Award, Volunteering, Teaching, SiteSettings };
 
-export interface Teaching {
-  id: string;
-  title: string;
-  role: string;
-  organization: string;
-  timeline: string;
-  description: string;
-}
-
-export interface SiteSettings {
-  name: string;
-  headline1: string;
-  headline2: string;
-  linkedin: string;
-  xcom: string;
-  emails: string[];
-  lastUpdated: string;
-  spotifyLink: string;
-  primaryColor: string;
-  colorHistory?: string[];
-  heroImage?: string;
-  aboutImage?: string;
-  aboutMarkdown?: string;
-  aboutLinks?: { label: string; url: string }[];
-  musicCaption?: string;
-}
-
-// Sample data is pre-sorted so all three sections are visible. You can re-sort any
-// item from the Admin panel using its "Move to" dropdown (a section hides itself
-// automatically when it has no items).
+// Sample data is pre-sorted so all three sections are visible before the database
+// answers. A section hides itself automatically when it has no items.
 const initialWork = sampleItems.filter(p => ['ligo'].includes(p.id));
 const initialResearch = sampleItems.filter(p => ['avltrees', 'specml'].includes(p.id));
 const initialProjects = sampleItems.filter(p => ['robograder', 'asteria1'].includes(p.id));
 
-const initialTeaching: Teaching[] = [
-  {
-    id: 'fp-ta-2025',
-    title: 'Principles of Functional Programming',
-    role: 'Teaching Assistant',
-    organization: 'CMU School of Computer Science (15-150)',
-    timeline: 'May 2025 - August 2025, January 2026 - Present',
-    description: 'Teaching assistant for 15-150 Principles of Functional Programming, helping students learn Standard ML and functional programming concepts. Lead recitations, grade assignments, and provide one-on-one support to students.'
-  },
-  {
-    id: 'hype-types-2026',
-    title: 'Hype for Types',
-    role: 'Instructor',
-    organization: 'CMU Student College (98-317)',
-    timeline: 'January 2026 - Present',
-    description: 'Instructing a student-taught course on type theory, covering dependent types, proof assistants, and formal verification. Designed curriculum and teach weekly lectures to undergraduate students interested in advanced type systems.'
-  }
-];
+export type ListKey = 'projects' | 'work' | 'research';
+type StoredKey = ListKey | 'courses' | 'awards' | 'volunteering' | 'teaching' | 'settings';
+export type ReorderableKey = Exclude<StoredKey, 'settings'>;
 
-const initialSettings: SiteSettings = {
-  name: 'Shira Rubin',
-  headline1: 'Computer Science @ Carnegie Mellon University',
-  headline2: 'Programming Languages · Space · People',
-  linkedin: 'https://linkedin.com/in/rxshira',
-  xcom: 'https://x.com/rxshira',
-  emails: ['shirar@andrew.cmu.edu', 'rxshira@gmail.com'],
-  lastUpdated: 'February 2026',
-  spotifyLink: 'https://open.spotify.com/embed/playlist/1QrBzW0CNaNv4LSm3EGhPP?utm_source=generator',
-  primaryColor: '#ff006e',
-  colorHistory: ['#ff006e', '#7000ff', '#0066ff', '#00ffcc', '#ffcc00'],
-  aboutMarkdown: '',
-  aboutLinks: [],
-  musicCaption: ''
-};
+/**
+ * - loading: waiting for the first answer from the database (bundled content is shown)
+ * - live:    showing the real content; updates arrive in real time
+ * - offline: the database didn't answer or refused; bundled (or last received)
+ *            content is shown and the listener keeps retrying in the background
+ * - local:   this build has no Firebase config
+ */
+export type SyncStatus = 'loading' | 'live' | 'offline' | 'local';
+
+const FIRST_LOAD_TIMEOUT_MS = 8000;
+const SAVE_TIMEOUT_MS = 25000;
+const RESUBSCRIBE_DELAYS_MS = [5000, 15000, 60000];
 
 interface DataContextType {
   projects: Project[];
@@ -86,30 +46,46 @@ interface DataContextType {
   volunteering: Volunteering[];
   teaching: Teaching[];
   settings: SiteSettings;
+  /** True until the first database answer or the load timeout. Content is always renderable. */
   loading: boolean;
-  updateProject: (project: Project) => Promise<void>;
-  addProject: (project: Project) => Promise<void>;
-  deleteProject: (id: string) => Promise<void>;
-  addItem: (list: 'projects' | 'work' | 'research', item: Project) => Promise<void>;
-  updateItem: (list: 'projects' | 'work' | 'research', item: Project) => Promise<void>;
-  deleteItem: (list: 'projects' | 'work' | 'research', id: string) => Promise<void>;
-  moveItem: (from: 'projects' | 'work' | 'research', to: 'projects' | 'work' | 'research', id: string) => Promise<void>;
-  updateCourse: (course: Course) => Promise<void>;
-  updateCourseCode: (oldCode: string, course: Course) => Promise<void>;
+  status: SyncStatus;
+  /** Approximate size of site/content in bytes (null until loaded). */
+  docBytes: number | null;
+
+  // Every mutation re-reads the latest stored content in a transaction and changes
+  // only what was asked. They reject with a SaveError (src/lib/siteContent) on failure.
+  addItem: (list: ListKey, item: Project) => Promise<void>;
+  /**
+   * Pass `original` (the item as it was when editing started): it identifies the entry
+   * (even if its title/id was edited) and detects concurrent edits. `force` skips the
+   * concurrent-edit check ("overwrite").
+   */
+  updateItem: (list: ListKey, item: Project, original?: Project, force?: boolean) => Promise<void>;
+  deleteItem: (list: ListKey, id: string) => Promise<void>;
+  moveItem: (from: ListKey, to: ListKey, id: string) => Promise<void>;
+  setStar: (list: ListKey, id: string, featured: boolean) => Promise<void>;
+  /** Update a course matched by its OLD code (so the code itself can be edited). */
+  updateCourse: (oldCode: string, course: Course) => Promise<void>;
   addCourse: (course: Course) => Promise<void>;
   deleteCourse: (code: string) => Promise<void>;
-  updateAward: (award: Award) => Promise<void>;
+  updateAward: (award: Award, original?: Award, force?: boolean) => Promise<void>;
   addAward: (award: Award) => Promise<void>;
-  deleteAward: (id: string) => Promise<void>;
-  updateVolunteering: (vol: Volunteering) => Promise<void>;
+  /** Awards are identified by id, or by title for older entries (see keyOf). */
+  deleteAward: (key: string) => Promise<void>;
+  updateVolunteering: (vol: Volunteering, original?: Volunteering, force?: boolean) => Promise<void>;
   addVolunteering: (vol: Volunteering) => Promise<void>;
   deleteVolunteering: (id: string) => Promise<void>;
-  updateTeaching: (t: Teaching) => Promise<void>;
-  addTeaching: (newT: Teaching) => Promise<void>;
+  updateTeaching: (t: Teaching, original?: Teaching, force?: boolean) => Promise<void>;
+  addTeaching: (t: Teaching) => Promise<void>;
   deleteTeaching: (id: string) => Promise<void>;
-  updateSettings: (s: SiteSettings) => Promise<void>;
-  reorderItem: (type: string, startIndex: number, endIndex: number) => Promise<void>;
-  reorderFeatured: (startIndex: number, endIndex: number) => Promise<void>;
+  /**
+   * Field-level settings save: only `changes` are written, on top of the latest stored
+   * settings. Pass `base` (settings when editing started) to detect concurrent edits.
+   */
+  updateSettings: (changes: Partial<SiteSettings>, base?: SiteSettings) => Promise<void>;
+  reorderItem: (type: ReorderableKey, startIndex: number, endIndex: number) => Promise<void>;
+  /** Reorder among the starred items of a list, leaving unstarred items where they are. */
+  reorderFeatured: (list: ListKey, startIndex: number, endIndex: number) => Promise<void>;
 }
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
@@ -119,78 +95,156 @@ const hexToRgb = (hex: string) => {
   return result ? `${parseInt(result[1], 16)} ${parseInt(result[2], 16)} ${parseInt(result[3], 16)}` : '255 0 110';
 };
 
-// Drop any items that share an id (guards against duplicates created by earlier bugs).
-const dedupeById = (arr: Project[]): Project[] => {
-  const seen = new Set<string>();
-  return (arr || []).filter((x) => {
-    if (!x?.id) return true;
-    if (seen.has(x.id)) return false;
-    seen.add(x.id);
-    return true;
-  });
+const fixSettings = (raw: unknown): SiteSettings => {
+  const s = (raw && typeof raw === 'object' ? raw : {}) as Partial<SiteSettings>;
+  return {
+    ...initialSettings,
+    ...s,
+    emails: Array.isArray(s.emails) ? s.emails.filter(e => typeof e === 'string') : initialSettings.emails,
+    aboutLinks: Array.isArray(s.aboutLinks) ? s.aboutLinks.filter(l => l && typeof l === 'object') : [],
+    colorHistory: Array.isArray(s.colorHistory) ? s.colorHistory : initialSettings.colorHistory,
+  };
 };
 
-type ListKey = 'projects' | 'work' | 'research';
-type StoredKey = ListKey | 'courses' | 'awards' | 'volunteering' | 'teaching' | 'settings';
+// What a field holds when it has never been saved: matches what is displayed.
+const fallback: Record<StoredKey, unknown> = {
+  projects: initialProjects, work: [], research: [], courses: initialCourses,
+  awards: initialAwards, volunteering: initialVolunteering, teaching: initialTeaching,
+  settings: initialSettings,
+};
 
-// Stable identity for any stored item, used when reordering against the latest data.
-const keyOf = (x: any): string => String(x?.id ?? x?.code ?? x?.title ?? '');
+type Cur = <T = unknown>(k: StoredKey) => T;
+type Changes = { [key: string]: unknown };
 
-// Move the item identified by `itemKey` so it lands where `targetKey` currently is.
-const moveByKey = <T,>(list: T[], itemKey: string, targetKey: string): T[] => {
-  const from = list.findIndex(x => keyOf(x) === itemKey);
-  const to = list.findIndex(x => keyOf(x) === targetKey);
-  if (from === -1 || to === -1 || from === to) return list;
-  const next = [...list];
-  const [item] = next.splice(from, 1);
-  next.splice(to, 0, item);
-  return next;
+const fixFor = (k: ReorderableKey) =>
+  k === 'volunteering' ? fixVolunteering
+    : (k === 'projects' || k === 'work' || k === 'research') ? fixProject
+      : fixPlain;
+
+interface DerivedContent {
+  projects: Project[]; work: Project[]; research: Project[]; courses: Course[];
+  awards: Award[]; volunteering: Volunteering[]; teaching: Teaching[]; settings: SiteSettings;
+}
+
+/** Turn stored data (or null = nothing loaded yet) into what the page renders. */
+const derive = (data: DocumentData | null): DerivedContent => {
+  if (!data) {
+    return {
+      projects: initialProjects, work: initialWork, research: initialResearch, courses: initialCourses,
+      awards: initialAwards, volunteering: initialVolunteering, teaching: initialTeaching, settings: initialSettings,
+    };
+  }
+  // Display-only fallbacks: nothing here is ever written back automatically.
+  const list = <T,>(k: StoredKey, fix: (x: Record<string, unknown>) => T, fb: T[]) =>
+    data[k] !== undefined ? normalizeList<T>(data[k], fix) : fb;
+  return {
+    projects: dedupeByKey(list<Project>('projects', fixProject, initialProjects)),
+    // Work/Research come only from the DB once loaded: never fall back to sample data.
+    work: dedupeByKey(list<Project>('work', fixProject, [])),
+    research: dedupeByKey(list<Project>('research', fixProject, [])),
+    courses: list<Course>('courses', fixPlain, initialCourses),
+    awards: list<Award>('awards', fixPlain, initialAwards),
+    volunteering: list<Volunteering>('volunteering', fixVolunteering, initialVolunteering),
+    teaching: list<Teaching>('teaching', fixPlain, initialTeaching),
+    settings: data.settings !== undefined ? fixSettings(data.settings) : initialSettings,
+  };
+};
+
+// Last content received from the server, kept per browser for the next first paint.
+// Display only: it is never used as the base for a save.
+const CACHE_KEY = 'site-content-cache-v1';
+const readCache = (): DocumentData | null => {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+const writeCache = (data: DocumentData) => {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+  } catch {
+    // Storage full or disabled: the cache is optional.
+  }
 };
 
 export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [projects, setProjects] = useState<Project[]>(initialProjects);
-  const [work, setWork] = useState<Project[]>(initialWork);
-  const [research, setResearch] = useState<Project[]>(initialResearch);
-  const [courses, setCourses] = useState<Course[]>(initialCourses);
-  const [awards, setAwards] = useState<Award[]>(initialAwards);
-  const [volunteering, setVolunteering] = useState<Volunteering[]>(initialVolunteering);
-  const [teaching, setTeaching] = useState<Teaching[]>(initialTeaching);
-  const [settings, setSettings] = useState<SiteSettings>(initialSettings);
-  const [loading, setLoading] = useState(true);
+  // First paint uses the last content this browser received (if any), else the
+  // bundled fallback, so the page is never blank and rarely shows stale samples.
+  const [content, setContent] = useState<DerivedContent>(() => derive(readCache()));
+  const { projects, work, research, courses, awards, volunteering, teaching, settings } = content;
+  const [loading, setLoading] = useState(isConfigValid);
+  const [status, setStatus] = useState<SyncStatus>(isConfigValid ? 'loading' : 'local');
+  const [docBytes, setDocBytes] = useState<number | null>(null);
 
-  // True only once the real content has arrived from the database. Saving is blocked
-  // until then, so the built-in sample content can never be written over real data.
+  // True only once the real content has arrived from the server. Saving is blocked
+  // until then, so cached or built-in content can never be written over real data.
   const loadedRef = useRef(false);
+
+  const apply = useCallback((data: DocumentData, fromServer: boolean) => {
+    setContent(derive(data));
+    setDocBytes(approxDocBytes(data));
+    if (fromServer) writeCache(data);
+  }, []);
 
   useEffect(() => {
     if (!isConfigValid) {
-      console.warn("DataContext: Firebase not configured. Cloud sync disabled.");
-      setLoading(false);
+      console.warn('DataContext: Firebase not configured. Showing built-in content.');
       return;
     }
 
-    const unsub = onSnapshot(doc(db, 'site', 'content'), (snap) => {
-      const data: any = snap.exists() ? snap.data() : {};
+    let unsub: (() => void) | null = null;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    let disposed = false;
 
-      // Display-only fallbacks: nothing here is ever written back automatically.
-      setProjects(data.projects !== undefined ? dedupeById(data.projects) : initialProjects);
-      setCourses(data.courses !== undefined ? data.courses : initialCourses);
-      setAwards(data.awards !== undefined ? data.awards : initialAwards);
-      setVolunteering(data.volunteering !== undefined ? data.volunteering : initialVolunteering);
-      setTeaching(data.teaching !== undefined ? data.teaching : initialTeaching);
-      setSettings(data.settings !== undefined ? data.settings : initialSettings);
-      // Work/Research come only from the DB — never fall back to sample data.
-      setWork(dedupeById(data.work || []));
-      setResearch(dedupeById(data.research || []));
+    // Never leave visitors waiting: after a few seconds stop "loading" and keep
+    // showing the bundled content while the listener keeps trying.
+    const loadTimer = setTimeout(() => {
+      if (!loadedRef.current) {
+        console.warn('Firestore did not answer in time; showing built-in content.');
+        setStatus('offline');
+        setLoading(false);
+      }
+    }, FIRST_LOAD_TIMEOUT_MS);
 
-      loadedRef.current = true;
-      setLoading(false);
-    }, (err) => {
-      console.error("Firestore sync error:", err);
-      setLoading(false);
-    });
-    return () => unsub();
-  }, []);
+    const subscribe = () => {
+      if (disposed) return;
+      unsub = onSnapshot(doc(db, 'site', 'content'), (snap) => {
+        attempt = 0;
+        // An offline client reports "no document" from its empty cache. That says
+        // nothing about the real content, so keep what is on screen.
+        if (snap.metadata.fromCache && !snap.exists()) return;
+        apply(snap.exists() ? snap.data() : {}, !snap.metadata.fromCache);
+        if (!snap.metadata.fromCache) {
+          loadedRef.current = true;
+          setStatus('live');
+        } else if (!loadedRef.current) {
+          setStatus('offline');
+        }
+        setLoading(false);
+      }, (err) => {
+        // A listener that errored is dead; resubscribe with backoff.
+        console.error('Firestore sync error:', err);
+        setStatus('offline');
+        setLoading(false);
+        unsub = null;
+        const delay = RESUBSCRIBE_DELAYS_MS[Math.min(attempt, RESUBSCRIBE_DELAYS_MS.length - 1)];
+        attempt += 1;
+        retryTimer = setTimeout(subscribe, delay);
+      });
+    };
+    subscribe();
+
+    return () => {
+      disposed = true;
+      clearTimeout(loadTimer);
+      clearTimeout(retryTimer);
+      unsub?.();
+    };
+  }, [apply]);
 
   useEffect(() => {
     if (settings.primaryColor) {
@@ -199,157 +253,193 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [settings.primaryColor]);
 
-  // What a field holds when it has never been saved — matches what is displayed.
-  const fallback: Record<StoredKey, any> = {
-    projects: initialProjects, work: [], research: [], courses: initialCourses,
-    awards: initialAwards, volunteering: initialVolunteering, teaching: initialTeaching,
-    settings: initialSettings,
-  };
-
   /**
    * Every save goes through here. It re-reads the LATEST content from the database
    * inside a transaction and applies only the requested change to it, so a stale tab
-   * or another device can never overwrite items it doesn't know about.
+   * or another device can never overwrite items it doesn't know about. Only the
+   * top-level fields returned by `change` are written (merge), never the whole doc.
    * The page updates itself from the database listener once the save commits.
    */
-  const mutate = async (change: (current: (k: StoredKey) => any) => Partial<Record<StoredKey, any>>) => {
+  const mutate = useCallback(async (change: (cur: Cur) => Changes): Promise<void> => {
     if (!isConfigValid) {
-      alert("Database error: Website is currently running in local mode. Changes will not be saved permanently.");
-      return;
+      throw new SaveError('local', 'This build has no database connection, so changes cannot be saved.');
     }
     if (!loadedRef.current) {
-      alert("Your content is still loading from the database. Wait a moment and try again.");
-      return;
+      throw new SaveError('not-ready', 'Live content has not loaded from the database yet. Wait a moment (or check your connection) and retry.');
     }
     const ref = doc(db, 'site', 'content');
     try {
-      await runTransaction(db, async (tx) => {
+      await withTimeout(runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
-        const data: any = snap.exists() ? snap.data() : {};
-        const current = (k: StoredKey) => (data[k] !== undefined ? data[k] : fallback[k]);
-        tx.set(ref, change(current), { merge: true });
-      });
-    } catch (e: any) {
-      console.error("Save failed:", e);
-      alert(e?.code === 'permission-denied'
-        ? "Save blocked: you need to be signed in with the site admin account."
-        : `Save failed: ${e?.message || e}`);
+        const data: DocumentData = snap.exists() ? snap.data() : {};
+        const cur: Cur = <T,>(k: StoredKey) => (data[k] !== undefined ? data[k] : fallback[k]) as T;
+        const changes = change(cur);
+        if (Object.keys(changes).length === 0) return;
+        const size = approxDocBytes({ ...data, ...changes });
+        if (size > DOC_SAFE_BYTES) {
+          throw new SaveError('too-large',
+            `This change would make the site content about ${Math.round(size / 1024)} KB, over Firestore's 1 MiB limit. Remove or shrink some uploaded images first.`);
+        }
+        tx.set(ref, changes, { merge: true });
+      }), SAVE_TIMEOUT_MS);
+    } catch (e) {
+      console.error('Save failed:', e);
+      throw toSaveError(e);
     }
-  };
+  }, []);
 
-  const addItem = (list: ListKey, item: Project) =>
-    mutate(cur => ({ [list]: [item, ...cur(list).filter((p: Project) => p.id !== item.id)] }));
+  // ---- generic list helpers -------------------------------------------------------
 
-  const updateItem = (list: ListKey, item: Project) =>
-    mutate(cur => ({ [list]: cur(list).map((p: Project) => p.id === item.id ? item : p) }));
+  const addTo = useCallback(<T,>(k: ReorderableKey, item: T) =>
+    mutate(cur => {
+      const list = cur<T[]>(k) || [];
+      if (list.some(x => keyOf(x) === keyOf(item))) {
+        throw new SaveError('duplicate', `An entry with the same ${k === 'courses' ? 'course code' : 'name/id'} ("${keyOf(item)}") already exists.`);
+      }
+      return { [k]: [item, ...list] };
+    }), [mutate]);
 
-  const deleteItem = (list: ListKey, id: string) =>
-    mutate(cur => ({ [list]: cur(list).filter((p: Project) => p.id !== id) }));
+  const replaceIn = useCallback(<T,>(k: ReorderableKey, item: T, original?: T, matchKey?: string, force = false) =>
+    mutate(cur => {
+      const list = cur<T[]>(k) || [];
+      const key = matchKey ?? keyOf(original ?? item);
+      const idx = list.findIndex(x => keyOf(x) === key);
+      if (idx === -1) {
+        throw new SaveError('missing', 'This entry no longer exists in the database (it was probably deleted in another tab or device). Use "Add" to recreate it.');
+      }
+      if (original && !force) {
+        // Compare normalised forms so cosmetic differences (field order, defaults) don't count.
+        const fix = fixFor(k);
+        if (!sameContent(fix(list[idx] as Record<string, unknown>), fix(original as Record<string, unknown>))) {
+          throw new SaveError('conflict', 'This entry was changed in another tab or device after you opened it.');
+        }
+      }
+      const newKey = keyOf(item);
+      if (newKey !== key && list.some((x, i) => i !== idx && keyOf(x) === newKey)) {
+        throw new SaveError('duplicate', `Another entry already uses "${newKey}".`);
+      }
+      const next = [...list];
+      next[idx] = item;
+      return { [k]: next };
+    }), [mutate]);
 
-  const moveItem = async (from: ListKey, to: ListKey, id: string) => {
+  const removeFrom = useCallback((k: ReorderableKey, key: string) =>
+    mutate(cur => {
+      const list = cur<unknown[]>(k) || [];
+      const next = list.filter(x => keyOf(x) !== key);
+      return next.length === list.length ? {} : { [k]: next };
+    }), [mutate]);
+
+  // ---- public API -----------------------------------------------------------------
+
+  const addItem = useCallback((list: ListKey, item: Project) => addTo(list, item), [addTo]);
+  const updateItem = useCallback((list: ListKey, item: Project, original?: Project, force?: boolean) =>
+    replaceIn(list, item, original, undefined, force), [replaceIn]);
+  const deleteItem = useCallback((list: ListKey, id: string) => removeFrom(list, id), [removeFrom]);
+
+  const moveItem = useCallback(async (from: ListKey, to: ListKey, id: string) => {
     if (from === to) return;
     await mutate(cur => {
-      const found = cur(from).find((p: Project) => p.id === id);
-      if (!found) return {};
+      const source = cur<Project[]>(from) || [];
+      const found = source.find(p => keyOf(p) === id);
+      if (!found) throw new SaveError('missing', 'This entry no longer exists in the database.');
       // Auto-unstar when moving to a new section (its star belonged to the old one).
       const item = { ...found, featured: false };
       return {
-        [from]: cur(from).filter((p: Project) => p.id !== id),
+        [from]: source.filter(p => keyOf(p) !== id),
         // Remove any existing copy in the target first so a re-move can't duplicate it.
-        [to]: [item, ...cur(to).filter((p: Project) => p.id !== id)],
+        [to]: [item, ...(cur<Project[]>(to) || []).filter(p => keyOf(p) !== id)],
       };
     });
-  };
+  }, [mutate]);
 
-  const updateProject = (upd: Project) => updateItem('projects', upd);
-  const addProject = (newP: Project) => addItem('projects', newP);
-  const deleteProject = (id: string) => deleteItem('projects', id);
+  const setStar = useCallback((list: ListKey, id: string, featured: boolean) =>
+    mutate(cur => {
+      const items = cur<Project[]>(list) || [];
+      if (!items.some(p => keyOf(p) === id)) throw new SaveError('missing', 'This entry no longer exists in the database.');
+      return { [list]: items.map(p => keyOf(p) === id ? { ...p, featured } : p) };
+    }), [mutate]);
 
-  const updateCourse = (upd: Course) =>
-    mutate(cur => ({ courses: cur('courses').map((c: Course) => c.code === upd.code ? upd : c) }));
+  const updateCourse = useCallback((oldCode: string, c: Course) => replaceIn('courses', c, undefined, oldCode), [replaceIn]);
+  const addCourse = useCallback((c: Course) => addTo('courses', c), [addTo]);
+  const deleteCourse = useCallback((code: string) => removeFrom('courses', code), [removeFrom]);
 
-  // Update a course matched by its OLD code, so the course number itself can be
-  // edited without losing the row's position.
-  const updateCourseCode = (oldCode: string, upd: Course) =>
-    mutate(cur => ({ courses: cur('courses').map((c: Course) => c.code === oldCode ? upd : c) }));
+  const updateAward = useCallback((a: Award, original?: Award, force?: boolean) => replaceIn('awards', a, original, undefined, force), [replaceIn]);
+  const addAward = useCallback((a: Award) => addTo('awards', a), [addTo]);
+  const deleteAward = useCallback((key: string) => removeFrom('awards', key), [removeFrom]);
 
-  // Prepend so a newly added course shows at the top of the admin list.
-  const addCourse = (newC: Course) =>
-    mutate(cur => ({ courses: [newC, ...cur('courses')] }));
+  const updateVolunteering = useCallback((v: Volunteering, original?: Volunteering, force?: boolean) => replaceIn('volunteering', v, original, undefined, force), [replaceIn]);
+  const addVolunteering = useCallback((v: Volunteering) => addTo('volunteering', v), [addTo]);
+  const deleteVolunteering = useCallback((id: string) => removeFrom('volunteering', id), [removeFrom]);
 
-  const deleteCourse = (code: string) =>
-    mutate(cur => ({ courses: cur('courses').filter((c: Course) => c.code !== code) }));
+  const updateTeaching = useCallback((t: Teaching, original?: Teaching, force?: boolean) => replaceIn('teaching', t, original, undefined, force), [replaceIn]);
+  const addTeaching = useCallback((t: Teaching) => addTo('teaching', t), [addTo]);
+  const deleteTeaching = useCallback((id: string) => removeFrom('teaching', id), [removeFrom]);
 
-  const updateAward = (upd: Award) =>
-    mutate(cur => ({ awards: cur('awards').map((a: Award) => a.title === upd.title ? upd : a) }));
+  const updateSettings = useCallback((changes: Partial<SiteSettings>, base?: SiteSettings) =>
+    mutate(cur => {
+      const keys = Object.keys(changes) as (keyof SiteSettings)[];
+      if (keys.length === 0) return {};
+      const stored = fixSettings(cur('settings'));
+      if (base) {
+        const clashes = keys.filter(k =>
+          !sameContent(stored[k], base[k]) && !sameContent(stored[k], changes[k]));
+        if (clashes.length > 0) {
+          throw new SaveError('conflict', `These settings were changed in another tab or device after you started editing: ${clashes.join(', ')}.`);
+        }
+      }
+      // Rebuilt from the LATEST stored settings plus only the fields edited here.
+      const raw = cur<Record<string, unknown> | undefined>('settings') || {};
+      return { settings: { ...raw, ...changes } };
+    }), [mutate]);
 
-  const addAward = (newA: Award) =>
-    mutate(cur => ({ awards: [newA, ...cur('awards')] }));
-
-  const deleteAward = (title: string) =>
-    mutate(cur => ({ awards: cur('awards').filter((a: Award) => a.title !== title) }));
-
-  const updateVolunteering = (upd: Volunteering) =>
-    mutate(cur => ({ volunteering: cur('volunteering').map((v: Volunteering) => v.id === upd.id ? upd : v) }));
-
-  const addVolunteering = (newV: Volunteering) =>
-    mutate(cur => ({ volunteering: [newV, ...cur('volunteering')] }));
-
-  const deleteVolunteering = (id: string) =>
-    mutate(cur => ({ volunteering: cur('volunteering').filter((v: Volunteering) => v.id !== id) }));
-
-  const updateTeaching = (upd: Teaching) =>
-    mutate(cur => ({ teaching: cur('teaching').map((t: Teaching) => t.id === upd.id ? upd : t) }));
-
-  const addTeaching = (newT: Teaching) =>
-    mutate(cur => ({ teaching: [newT, ...cur('teaching')] }));
-
-  const deleteTeaching = (id: string) =>
-    mutate(cur => ({ teaching: cur('teaching').filter((t: Teaching) => t.id !== id) }));
-
-  const updateSettings = (upd: SiteSettings) => mutate(() => ({ settings: upd }));
-
-  // Reorder by identity, applied to the latest stored list (not by raw index, which
-  // could point at a different item if the list changed elsewhere).
-  const reorderItem = async (type: string, startIndex: number, endIndex: number) => {
-    const shown: any = { projects, work, research, courses, awards, volunteering, teaching };
-    const list: any[] = shown[type];
+  const reorderItem = useCallback(async (type: ReorderableKey, startIndex: number, endIndex: number) => {
+    const shown: Record<ReorderableKey, unknown[]> = { projects, work, research, courses, awards, volunteering, teaching };
+    const list = shown[type];
     if (!list || !list[startIndex] || !list[endIndex]) return;
     const itemKey = keyOf(list[startIndex]);
     const targetKey = keyOf(list[endIndex]);
-    await mutate(cur => ({ [type]: moveByKey(cur(type as StoredKey), itemKey, targetKey) }));
-  };
+    await mutate(cur => ({ [type]: moveByKey(cur<unknown[]>(type) || [], itemKey, targetKey) }));
+  }, [mutate, projects, work, research, courses, awards, volunteering, teaching]);
 
-  // Featured projects are listed first, in starred order, followed by the rest.
-  const reorderFeatured = async (startIndex: number, endIndex: number) => {
-    const shownFeatured = projects.filter(p => p.featured);
-    if (!shownFeatured[startIndex] || !shownFeatured[endIndex]) return;
-    const itemKey = keyOf(shownFeatured[startIndex]);
-    const targetKey = keyOf(shownFeatured[endIndex]);
+  const reorderFeatured = useCallback(async (list: ListKey, startIndex: number, endIndex: number) => {
+    const shown = { projects, work, research }[list].filter(p => p.featured);
+    if (!shown[startIndex] || !shown[endIndex]) return;
+    const itemKey = keyOf(shown[startIndex]);
+    const targetKey = keyOf(shown[endIndex]);
     await mutate(cur => {
-      const latest: Project[] = cur('projects');
-      const featured = moveByKey(latest.filter(p => p.featured), itemKey, targetKey);
-      return { projects: [...featured, ...latest.filter(p => !p.featured)] };
+      const latest = cur<Project[]>(list) || [];
+      // Swap within the starred items' own slots, so unstarred items don't move.
+      const slots = latest.map((p, i) => (p?.featured ? i : -1)).filter(i => i !== -1);
+      const starred = moveByKey(slots.map(i => latest[i]), itemKey, targetKey);
+      const next = [...latest];
+      slots.forEach((slot, j) => { next[slot] = starred[j]; });
+      return { [list]: next };
     });
-  };
+  }, [mutate, projects, work, research]);
 
-  return (
-    <DataContext.Provider value={{
-      projects, work, research, courses, awards, volunteering, teaching, settings, loading,
-      updateProject, addProject, deleteProject,
-      addItem, updateItem, deleteItem, moveItem,
-      updateCourse, updateCourseCode, addCourse, deleteCourse,
-      updateAward, addAward, deleteAward,
-      updateVolunteering, addVolunteering, deleteVolunteering,
-      updateTeaching, addTeaching, deleteTeaching,
-      updateSettings,
-      reorderItem, reorderFeatured
-    }}>
-      {children}
-    </DataContext.Provider>
-  );
+  const value = useMemo<DataContextType>(() => ({
+    projects, work, research, courses, awards, volunteering, teaching, settings,
+    loading, status, docBytes,
+    addItem, updateItem, deleteItem, moveItem, setStar,
+    updateCourse, addCourse, deleteCourse,
+    updateAward, addAward, deleteAward,
+    updateVolunteering, addVolunteering, deleteVolunteering,
+    updateTeaching, addTeaching, deleteTeaching,
+    updateSettings, reorderItem, reorderFeatured,
+  }), [projects, work, research, courses, awards, volunteering, teaching, settings,
+    loading, status, docBytes,
+    addItem, updateItem, deleteItem, moveItem, setStar,
+    updateCourse, addCourse, deleteCourse,
+    updateAward, addAward, deleteAward,
+    updateVolunteering, addVolunteering, deleteVolunteering,
+    updateTeaching, addTeaching, deleteTeaching,
+    updateSettings, reorderItem, reorderFeatured]);
+
+  return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useData = () => {
   const context = useContext(DataContext);
   if (context === undefined) throw new Error('useData must be used within a DataProvider');

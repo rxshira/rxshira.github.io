@@ -5,20 +5,21 @@ import { Lock, AlertCircle, ArrowLeft } from 'lucide-react';
 import GlowWrapper from '../components/GlowWrapper';
 
 const Login = () => {
-  const { loginWithGoogle, loginWithEmail, logout, user, isAdmin, authError, clearError } = useAuth();
+  const { loginWithGoogle, loginWithEmail, logout, user, isSiteAdmin, loading, authError, clearError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (user && isAdmin) {
+    if (user && isSiteAdmin) {
       navigate('/admin');
     }
-  }, [user, isAdmin, navigate]);
+  }, [user, isSiteAdmin, navigate]);
 
-  // Signed in, but not with an admin account: saving would be refused by the database.
-  const signedInNotAdmin = !!user && !isAdmin;
+  // Signed in, but not with the site admin account: the database rules would refuse
+  // every save, so don't open the editor. (Only a UX check; the rules enforce it.)
+  const signedInNotAdmin = !loading && !!user && !isSiteAdmin;
 
   const handleGoogle = async () => {
     clearError();
@@ -57,7 +58,7 @@ const Login = () => {
           {signedInNotAdmin && (
             <div className="mb-6 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-yellow-500 text-xs text-left">
               <p className="font-bold mb-1">Not an admin account</p>
-              <p>You're signed in as {user?.email || 'an unknown account'}, which can't edit this site.</p>
+              <p>You're signed in as {user?.email || 'an unknown account'}, which can't edit this site.{user?.email && !user?.emailVerified ? ' (This email address is not verified.)' : ''}</p>
               <button type="button" onClick={logout} className="underline mt-2">Sign out</button>
             </div>
           )}

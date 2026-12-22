@@ -7,13 +7,15 @@ import TwinklingStars from './components/TwinklingStars';
 import MeteorShower from './components/MeteorShower';
 import MeteorCursor from './components/MeteorCursor';
 import Expandable from './components/Expandable';
-import { useData } from './context/DataContext';
+import { useData, type Teaching, type Volunteering, type Award } from './context/DataContext';
+import ErrorBoundary from './components/ErrorBoundary';
+import { safeHref } from './lib/safeUrl';
 import GlowWrapper from './components/GlowWrapper';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // Secondary routes load on demand so the homepage doesn't download the admin
-// panel, the carpool app (Google Maps) and friends up front.
+// panel, the carpool app (Leaflet / OpenStreetMap) and friends up front.
 const About = lazy(() => import('./components/About'));
 const AllProjects = lazy(() => import('./components/AllProjects'));
 const Login = lazy(() => import('./pages/Login'));
@@ -38,37 +40,7 @@ const ScrollToTop = () => {
   return null;
 };
 
-const MusicSection = () => {
-  const data = useData();
-  if (!data || !data.settings) return null;
-  
-  return (
-    <section id="music" className="container mx-auto px-6 py-12 border-t border-white/5 mt-12">
-      <div className="max-w-5xl mx-auto flex flex-col md:flex-row items-center justify-between gap-8 md:gap-16">
-        <div className="md:w-1/3 text-center md:text-left">
-          <p className="text-lg md:text-xl text-pink leading-relaxed font-medium">
-            I really like music... <br className="hidden md:block" />here is my current playlist.
-          </p>
-        </div>
-        <div className="w-full md:w-2/3">
-          <div className="rounded-xl overflow-hidden border border-white/10 shadow-2xl">
-            <iframe
-              src={data.settings.spotifyLink}
-              width="100%"
-              height="152"
-              frameBorder="0"
-              allowFullScreen
-              allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
-              loading="lazy"
-            />
-          </div>
-        </div>
-      </div>
-    </section>
-  );
-};
-
-const TeachingCard = ({ item }: { item: any }) => {
+const TeachingCard = ({ item }: { item: Teaching }) => {
   const [isOpen, setIsOpen] = useState(false);
   if (!item) return null;
   return (
@@ -103,7 +75,8 @@ const TeachingCard = ({ item }: { item: any }) => {
   );
 };
 
-const VolunteeringCard = ({ item }: { item: any }) => {
+const VolunteeringCard = ({ item }: { item: Volunteering }) => {
+  const link = safeHref(item?.link);
   const [isOpen, setIsOpen] = useState(false);
   if (!item) return null;
   return (
@@ -139,9 +112,9 @@ const VolunteeringCard = ({ item }: { item: any }) => {
                     </ul>
                   </div>
                 )}
-                {item.link && (
+                {link && (
                   <a
-                    href={item.link}
+                    href={link}
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
@@ -159,7 +132,7 @@ const VolunteeringCard = ({ item }: { item: any }) => {
   );
 };
 
-const AwardCard = ({ item }: { item: any }) => {
+const AwardCard = ({ item }: { item: Award }) => {
   const [isOpen, setIsOpen] = useState(false);
   if (!item) return null;
   return (
@@ -195,13 +168,13 @@ const AwardCard = ({ item }: { item: any }) => {
 
 // Distribute items round-robin into `n` columns so an expanding card pushes the
 // cards below it in its own column instead of stretching its row neighbour.
-const splitColumns = (arr: any[], n: number) => {
-  const cols: any[][] = Array.from({ length: n }, () => []);
+const splitColumns = <T,>(arr: T[], n: number) => {
+  const cols: T[][] = Array.from({ length: n }, () => []);
   arr.forEach((item, i) => cols[i % n].push(item));
   return cols;
 };
 
-const CardColumns = ({ items, render }: { items: any[]; render: (item: any) => JSX.Element }) => (
+const CardColumns = <T,>({ items, render }: { items: T[]; render: (item: T) => JSX.Element }) => (
   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
     {splitColumns(items, 2).map((col, ci) => (
       <div key={ci} className="flex flex-col gap-4">
@@ -239,7 +212,7 @@ const Home = () => {
                 <div>
                   <h4 className="text-pink text-xl font-bold mb-6">Teaching</h4>
                   <div className="flex flex-col gap-4">
-                    {(teaching || []).map((item: any) => (
+                    {(teaching || []).map((item) => (
                       <TeachingCard key={item.id} item={item} />
                     ))}
                   </div>
@@ -297,6 +270,7 @@ const AppContent = () => {
   if (isCarpool) {
     return (
       <div className="carpool-isolated-root bg-black min-h-screen text-white antialiased">
+        <ErrorBoundary>
         <Suspense fallback={null}>
           <Routes>
             <Route element={<AuthLayout />}>
@@ -304,6 +278,7 @@ const AppContent = () => {
             </Route>
           </Routes>
         </Suspense>
+        </ErrorBoundary>
       </div>
     );
   }
@@ -314,6 +289,8 @@ const AppContent = () => {
       <MeteorShower />
       {hasFinePointer && <MeteorCursor />}
 
+      {/* Keyed by path so navigating away from a broken page clears the error. */}
+      <ErrorBoundary key={location.pathname}>
       <Suspense fallback={<div className="min-h-screen" />}>
       <Routes>
         <Route path="/" element={<Home />} />
@@ -328,6 +305,7 @@ const AppContent = () => {
         </Route>
       </Routes>
       </Suspense>
+      </ErrorBoundary>
 
       <Footer />
     </div>

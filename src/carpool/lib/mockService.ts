@@ -1,9 +1,9 @@
-import { DistanceService, RouteInfo } from './matching';
+import { DistanceService } from './matching';
 
 export const mockDistanceService: DistanceService = {
   getRoute: async (origin, destination, waypoints = []) => {
     // Simple Euclidean distance simulation
-    const calculateDist = (p1: any, p2: any) => {
+    const calculateDist = (p1: { lat: number; lng: number }, p2: { lat: number; lng: number }) => {
       const dx = p1.lat - p2.lat;
       const dy = p1.lng - p2.lng;
       return Math.sqrt(dx * dx + dy * dy);

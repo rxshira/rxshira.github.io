@@ -1,4 +1,6 @@
 export interface Award {
+  /** Present on awards added after Dec 2026; older ones are identified by title. */
+  id?: string;
   title: string;
   date: string;
   description: string;

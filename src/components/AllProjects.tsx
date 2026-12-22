@@ -1,8 +1,9 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useMemo } from 'react';
 import { Github, Play, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
-import { useData } from '../context/DataContext';
+import { useData, type Project } from '../context/DataContext';
 import GlowWrapper from './GlowWrapper';
+import { safeHref, safeImageSrc } from '../lib/safeUrl';
 import { Link } from 'react-router-dom';
 
 const TITLES: Record<string, string> = {
@@ -48,7 +49,7 @@ const AllProjects = ({ category = 'projects' }: { category?: 'projects' | 'work'
 
   // Group filtered projects into 3 stable columns
   const columns = useMemo(() => {
-    const cols: any[][] = [[], [], []];
+    const cols: Project[][] = [[], [], []];
     filteredProjects.forEach((project, index) => {
       cols[index % 3].push(project);
     });
@@ -152,15 +153,15 @@ const AllProjects = ({ category = 'projects' }: { category?: 'projects' | 'work'
                               </p>
                             )}
 
-                            {project.imagePath && (
+                            {safeImageSrc(project.imagePath) && (
                               <img
-                                src={project.imagePath.startsWith('http') || project.imagePath.startsWith('data:') ? project.imagePath : `/images/${project.imagePath}`}
+                                src={safeImageSrc(project.imagePath)}
                                 alt={project.title}
                                 className="w-full border border-white/10 shadow-lg"
                               />
                             )}
                             
-                            {project.id === 'asteria1' && project.stats && (
+                            {project.id === 'asteria1' && project.stats?.maxAltitude && project.stats?.maxVelocity && (
                               <div className="bg-white/5 p-6 rounded-none text-sm space-y-2 text-text-gray border border-white/5">
                                 <p><span className="text-pink font-semibold">Max Altitude:</span> {project.stats.maxAltitude.ft}ft</p>
                                 <p><span className="text-pink font-semibold">Max Velocity:</span> {project.stats.maxVelocity.mph} mph</p>
@@ -169,9 +170,9 @@ const AllProjects = ({ category = 'projects' }: { category?: 'projects' | 'work'
                             )}
 
                             <div className="flex gap-6">
-                              {project.links?.github && (
+                              {safeHref(project.links?.github) && (
                                 <a 
-                                  href={project.links.github} 
+                                  href={safeHref(project.links?.github)} 
                                   target="_blank" 
                                   rel="noopener noreferrer"
                                   className="text-pink hover:opacity-80 transition-colors inline-flex items-center gap-2 text-base font-semibold"
@@ -179,9 +180,9 @@ const AllProjects = ({ category = 'projects' }: { category?: 'projects' | 'work'
                                   <Github className="w-5 h-5" /> GitHub
                                 </a >
                               )}
-                              {project.links?.website && (
+                              {safeHref(project.links?.website) && (
                                 <a
-                                  href={project.links.website}
+                                  href={safeHref(project.links?.website)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-pink hover:opacity-80 transition-colors inline-flex items-center gap-2 text-base font-semibold"
@@ -189,9 +190,9 @@ const AllProjects = ({ category = 'projects' }: { category?: 'projects' | 'work'
                                   <ExternalLink className="w-5 h-5" /> Website
                                 </a>
                               )}
-                              {project.links?.video && (
+                              {safeHref(project.links?.video) && (
                                 <a
-                                  href={project.links.video}
+                                  href={safeHref(project.links?.video)}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="text-pink hover:opacity-80 transition-colors inline-flex items-center gap-2 text-base font-semibold"

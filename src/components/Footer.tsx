@@ -1,5 +1,6 @@
 import { useData } from '../context/DataContext';
 import { Linkedin, Twitter } from 'lucide-react';
+import { safeHref, safeMailto } from '../lib/safeUrl';
 
 const Footer = () => {
   const data = useData();
@@ -9,6 +10,8 @@ const Footer = () => {
   }
 
   const { settings } = data;
+  const linkedin = safeHref(settings.linkedin);
+  const xcom = safeHref(settings.xcom);
 
   return (
     <footer id="contact" className="container mx-auto px-6 py-20 text-center border-t border-white/10 mt-20 relative">
@@ -18,29 +21,29 @@ const Footer = () => {
       
       <div className="flex flex-col items-center gap-6">
         <div className="flex justify-center gap-8">
-          <a 
-            href={settings.linkedin}
+          {linkedin && <a
+            href={linkedin}
             target="_blank"
             rel="noopener noreferrer"
             className="text-text-gray hover:text-pink transition-colors flex items-center gap-2 font-bold text-sm"
           >
             <Linkedin className="w-5 h-5" /> LinkedIn
-          </a>
-          <a 
-            href={settings.xcom}
+          </a>}
+          {xcom && <a
+            href={xcom}
             target="_blank"
             rel="noopener noreferrer"
             className="text-text-gray hover:text-pink transition-colors flex items-center gap-2 font-bold text-sm"
           >
             <Twitter className="w-5 h-5" /> X.com
-          </a>
+          </a>}
         </div>
 
         <div className="flex flex-wrap justify-center gap-6">
-          {settings.emails && settings.emails.map((email, idx) => (
-            <a 
+          {(settings.emails || []).filter(e => safeMailto(e)).map((email, idx) => (
+            <a
               key={idx}
-              href={`mailto:${email}`} 
+              href={safeMailto(email)}
               className="text-pink hover:opacity-80 transition-opacity text-sm font-semibold"
             >
               {email}

@@ -1,20 +1,68 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
+import { db } from '../../lib/firebase';
 import { motion } from 'framer-motion';
-import { AlertCircle, ShieldAlert, Mail, Edit3, XCircle, ArrowRight, ShieldCheck } from 'lucide-react';
+import { ShieldAlert, Mail, Edit3, XCircle, ShieldCheck, RefreshCw, LogOut } from 'lucide-react';
+import { CarpoolUser } from '../types';
+import { describeError } from '../lib/errors';
+import { isSiteAdminUser } from '../../lib/siteAdmin';
 
 interface CarpoolGuardProps {
   children: React.ReactNode;
   requireApproval?: boolean;
+  requireAdmin?: boolean;
 }
 
-const CarpoolGuard: React.FC<CarpoolGuardProps> = ({ children, requireApproval = true }) => {
-  const { user, carpoolUser, loading, isAdmin } = useAuth();
+const FullScreenMessage: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="min-h-screen flex items-center justify-center bg-black px-6">{children}</div>
+);
+
+/**
+ * Gate for every carpool page. Waits for auth to finish loading, then keeps a
+ * live subscription to the user's own profile so approval / rejection by the
+ * admin takes effect without a reload (and the AuthContext copy is refreshed).
+ */
+const CarpoolGuard: React.FC<CarpoolGuardProps> = ({ children, requireApproval = true, requireAdmin = false }) => {
+  const { user, carpoolUser: contextUser, loading, isAdmin: contextIsAdmin, refreshCarpoolUser, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+  const isAdmin = contextIsAdmin || isSiteAdminUser(user);
 
-  if (loading) {
+  // undefined = first snapshot not received yet; null = no profile document.
+  const [liveUser, setLiveUser] = useState<CarpoolUser | null | undefined>(undefined);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+  const uid: string | undefined = user?.uid;
+
+  useEffect(() => {
+    if (!uid) { setLiveUser(undefined); return; }
+    setProfileError(null);
+    const unsub = onSnapshot(
+      doc(db, 'carpool_users', uid),
+      (snap) => { setLiveUser(snap.exists() ? (snap.data() as CarpoolUser) : null); setProfileError(null); },
+      (err) => { console.error('Profile subscription failed', err); setProfileError(describeError(err, 'Could not load your carpool profile.')); }
+    );
+    return unsub;
+  }, [uid, retryKey]);
+
+  // Keep AuthContext in sync when the admin changes this user's status.
+  useEffect(() => {
+    if (liveUser === undefined) return;
+    if (
+      liveUser?.access_status !== contextUser?.access_status ||
+      liveUser?.submission_count !== contextUser?.submission_count ||
+      liveUser?.zip_code !== contextUser?.zip_code
+    ) {
+      refreshCarpoolUser().catch((e) => console.warn('refreshCarpoolUser failed', e));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveUser]);
+
+  const carpoolUser = liveUser === undefined ? contextUser : liveUser;
+
+  if (loading || (user && liveUser === undefined && !profileError && !isAdmin)) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-black">
         <div className="text-pink animate-pulse font-bold tracking-widest uppercase text-[10px] font-mono">
@@ -28,11 +76,39 @@ const CarpoolGuard: React.FC<CarpoolGuardProps> = ({ children, requireApproval =
     return <Navigate to="/carpool" state={{ from: location }} replace />;
   }
 
+  if (requireAdmin && !isAdmin) {
+    return <Navigate to="/carpool/map" replace />;
+  }
+
+  if (profileError && !isAdmin) {
+    return (
+      <FullScreenMessage>
+        <div className="max-w-md w-full text-center space-y-6 border border-red-500/30 p-10 bg-red-500/5 rounded-sm font-mono">
+          <ShieldAlert className="w-12 h-12 text-red-500 mx-auto" />
+          <h2 className="text-2xl font-bold text-white uppercase tracking-tighter">Connection Problem</h2>
+          <p className="text-white/60 text-[11px] leading-relaxed">{profileError}</p>
+          <div className="flex gap-3">
+            <button onClick={() => setRetryKey(k => k + 1)} className="flex-1 py-3 bg-white text-black text-[10px] font-bold uppercase tracking-widest rounded-sm flex items-center justify-center gap-2 hover:bg-pink hover:text-white transition-all">
+              <RefreshCw className="w-4 h-4" /> Retry
+            </button>
+            <button onClick={() => logout().catch(() => {})} className="flex-1 py-3 border border-white/10 text-white text-[10px] font-bold uppercase tracking-widest rounded-sm flex items-center justify-center gap-2 hover:bg-white/5 transition-all">
+              <LogOut className="w-4 h-4" /> Sign out
+            </button>
+          </div>
+        </div>
+      </FullScreenMessage>
+    );
+  }
+
   if (isAdmin) return <>{children}</>;
 
-  if (requireApproval) {
-    const isStrikeOut = carpoolUser?.submission_count && carpoolUser.submission_count >= 3 && carpoolUser.access_status === 'rejected';
+  const isStrikeOut = carpoolUser?.access_status === 'rejected' && (carpoolUser.submission_count || 0) >= 3;
+  const isLockedOut = carpoolUser?.access_status === 'rejected' && carpoolUser.rejection_action === 'contact';
+  if (!requireApproval && isLockedOut && !isStrikeOut) {
+    return <Navigate to="/carpool/map" replace />;
+  }
 
+  if (requireApproval || isStrikeOut) {
     if (isStrikeOut) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-black px-6">
@@ -76,6 +152,17 @@ const CarpoolGuard: React.FC<CarpoolGuardProps> = ({ children, requireApproval =
             <p className="text-white/30 text-[10px] font-mono leading-relaxed max-w-[280px] mx-auto">
               Our automated system and admin team are currently verifying your IBM credentials. This usually takes 2-4 hours.
             </p>
+            {(!carpoolUser?.zip_code || !carpoolUser?.offer_letter_url) && (
+              <button
+                onClick={() => navigate('/carpool/profile')}
+                className="w-full py-3 bg-pink text-white font-bold text-[10px] uppercase tracking-[0.3em] flex items-center justify-center gap-2 rounded-sm hover:shadow-[0_0_30px_rgba(255,0,110,0.4)] transition-all font-mono"
+              >
+                <Edit3 className="w-4 h-4" /> Complete Your Profile
+              </button>
+            )}
+            <button onClick={() => logout().catch(() => {})} className="text-[10px] text-white/30 uppercase tracking-widest hover:text-white transition-all font-mono">
+              Sign out
+            </button>
           </motion.div>
 
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }} className="max-w-md w-full mt-8 bg-pink/5 border border-pink/20 p-8 rounded-sm space-y-6">

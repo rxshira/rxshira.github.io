@@ -8,7 +8,7 @@ import CarpoolGuard from './components/CarpoolGuard';
 import { useAuth } from '../context/AuthContext';
 
 const CarpoolApp = () => {
-  const { user, isAdmin } = useAuth();
+  const { user, loading } = useAuth();
 
   return (
     <div className="carpool-root">
@@ -17,7 +17,7 @@ const CarpoolApp = () => {
         <Route 
           path="/" 
           element={
-            user ? <Navigate to="/carpool/map" replace /> : <CarpoolAuthGate />
+            loading ? null : user ? <Navigate to="/carpool/map" replace /> : <CarpoolAuthGate />
           } 
         />
         
@@ -41,17 +41,15 @@ const CarpoolApp = () => {
           } 
         />
 
-        {/* STRICT ADMIN ONLY: Block regular users */}
+        {/* STRICT ADMIN ONLY: the guard waits for auth before deciding, so a
+            refresh on /carpool/admin doesn't bounce the admin to the map.
+            Firestore rules enforce this server-side as well. */}
         <Route 
           path="/admin" 
           element={
-            isAdmin ? (
-              <CarpoolGuard>
-                <CarpoolAdmin />
-              </CarpoolGuard>
-            ) : (
-              <Navigate to="/carpool/map" replace />
-            )
+            <CarpoolGuard requireAdmin>
+              <CarpoolAdmin />
+            </CarpoolGuard>
           } 
         />
 

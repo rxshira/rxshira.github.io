@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Cloud Storage rules. Keep isAdmin() in sync with firestore.rules and
+// functions/src/index.ts.
+// NOTE: deploying this file replaces any rules set by hand in the Firebase
+// console. Only the carpool offer-letter uploads are used by the site today.
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && (
+        request.auth.uid in ['GXPa6y5Nt1aQYz4IZhOzRpIalxG2'] ||
+        (request.auth.token.email == 'shirar@andrew.cmu.edu' &&
+         request.auth.token.email_verified == true)
+      );
+    }
+
+    // Carpool offer letters (ProfileForm upload, deleted by the admin on approval).
+    // Owner can upload images up to 10 MB into their own folder; only the owner
+    // and the admin can read or delete them.
+    match /offers/{userId}/{fileName} {
+      allow read, delete: if isAdmin() ||
+        (signedIn() && request.auth.uid == userId);
+      allow create, update: if signedIn() && request.auth.uid == userId &&
+        request.resource.size < 10 * 1024 * 1024 &&
+        request.resource.contentType.matches('image/(jpeg|png|webp)');
+    }
+
+    // Everything else is closed (admin only).
+    match /{allPaths=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

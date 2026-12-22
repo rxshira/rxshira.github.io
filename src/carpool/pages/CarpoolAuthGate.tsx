@@ -8,6 +8,7 @@ const CarpoolAuthGate = () => {
   const navigate = useNavigate();
   const [mode, setMode] = useState<'landing' | 'login' | 'signup'>('landing');
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   
   const [formData, setFormData] = useState({
     email: '',
@@ -18,12 +19,13 @@ const CarpoolAuthGate = () => {
   const handleAuthAction = async (e: React.FormEvent) => {
     e.preventDefault();
     clearError();
+    setFormError(null);
     setLoading(true);
 
     try {
       if (mode === 'signup') {
         if (formData.password !== formData.confirmPassword) {
-          alert("Passwords do not match!");
+          setFormError("Passwords do not match.");
           setLoading(false);
           return;
         }
@@ -33,8 +35,20 @@ const CarpoolAuthGate = () => {
         await loginWithEmail(formData.email, formData.password);
         navigate('/carpool/map');
       }
-    } catch (error: any) {
-      alert(`Auth failed: ${error.message}`);
+    } catch (error: unknown) {
+      // AuthContext already exposes the message via authError; this covers
+      // failures that happen after sign-in (e.g. creating the profile doc).
+      const rawCode = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+      const code: string = typeof rawCode === 'string' ? rawCode : '';
+      setFormError(
+        code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')
+          ? 'Incorrect email or password.'
+          : code.includes('email-already-in-use') ? 'An account with this email already exists. Try signing in.'
+          : code.includes('weak-password') ? 'Password must be at least 6 characters.'
+          : code.includes('permission-denied') ? 'Signed in, but your carpool profile could not be created. Please contact the admin.'
+          : code.includes('network') ? 'Network problem. Check your connection and try again.'
+          : 'Sign-in failed. Please try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -119,8 +133,8 @@ const CarpoolAuthGate = () => {
               </div>
             )}
 
-            {authError && (
-              <p className="text-[10px] text-red-500 font-mono italic px-1">{authError}</p>
+            {(formError || authError) && (
+              <p role="alert" className="text-[10px] text-red-500 font-mono italic px-1">{formError || authError}</p>
             )}
 
             <div className="pt-4 space-y-4">
@@ -133,7 +147,7 @@ const CarpoolAuthGate = () => {
               </button>
               <button 
                 type="button"
-                onClick={() => { setMode('landing'); clearError(); }}
+                onClick={() => { setMode('landing'); clearError(); setFormError(null); }}
                 className="w-full text-[10px] text-white/20 uppercase tracking-widest hover:text-white transition-all font-mono"
               >
                 Go Back

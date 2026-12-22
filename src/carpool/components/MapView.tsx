@@ -1,153 +1,41 @@
-import React, { useMemo } from 'react';
-import { GoogleMap, useJsApiLoader, Marker, Polyline } from '@react-google-maps/api';
+import React, { Suspense, lazy } from 'react';
 
-interface MapViewProps {
-  markers?: any[];
+export interface MapMarker {
+  id: string;
+  lat: number;
+  lng: number;
+  name?: string;
+  type: 'driver' | 'rider';
+  isMe?: boolean;
+  isMatched?: boolean;
+  isSelected?: boolean;
+  isFull?: boolean;
+}
+
+export interface MapViewProps {
+  markers?: MapMarker[];
+  /** Precision-5 encoded polyline (OSRM `geometries=polyline`). */
   routePolyline?: string;
   onMarkerClick?: (id: string) => void;
   center?: { lat: number, lng: number } | null;
 }
 
-const mapContainerStyle = {
-  width: '100%',
-  height: '100%'
-};
+// Leaflet (+ its CSS) is split into its own chunk and only fetched when a map
+// is actually rendered, so other pages don't pay for it.
+const LeafletMap = lazy(() => import('./LeafletMap'));
 
-const IBM_LOCATION = { lat: 37.2144, lng: -121.7825 };
-
-// Minimal Dark Style
-const mapOptions = {
-  disableDefaultUI: true,
-  styles: [
-    { elementType: "geometry", stylers: [{ color: "#212121" }] },
-    { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-    { elementType: "labels.text.fill", stylers: [{ color: "#757575" }] },
-    { elementType: "labels.text.stroke", stylers: [{ color: "#212121" }] },
-    {
-      featureType: "administrative",
-      elementType: "geometry",
-      stylers: [{ color: "#757575" }],
-    },
-    {
-      featureType: "poi",
-      elementType: "labels.text.fill",
-      stylers: [{ color: "#757575" }],
-    },
-    {
-      featureType: "road",
-      elementType: "geometry.fill",
-      stylers: [{ color: "#2c2c2c" }],
-    },
-    {
-      featureType: "road",
-      elementType: "labels.text.fill",
-      stylers: [{ color: "#8a8a8a" }],
-    },
-    {
-      featureType: "water",
-      elementType: "geometry",
-      stylers: [{ color: "#000000" }],
-    },
-  ],
-};
-
-const MapView: React.FC<MapViewProps> = ({ markers = [], routePolyline, onMarkerClick, center: centerOverride }) => {
-  const { isLoaded } = useJsApiLoader({
-    id: 'google-map-script',
-    googleMapsApiKey: import.meta.env.VITE_GOOGLE_MAPS_API_KEY || import.meta.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || ""
-  });
-
-  const center = useMemo(() => {
-    if (centerOverride) return centerOverride;
-    if (markers.length > 0) {
-      const me = markers.find(m => m.isMe);
-      if (me) return { lat: me.lat, lng: me.lng };
-      return { lat: markers[0].lat, lng: markers[0].lng };
-    }
-    return IBM_LOCATION;
-  }, [markers, centerOverride]);
-
-  // Decode the polyline points into a path array for the component
-  const decodedPath = useMemo(() => {
-    if (!routePolyline || !(window as any).google) return [];
-    try {
-      return (window as any).google.maps.geometry.encoding.decodePath(routePolyline);
-    } catch (e) {
-      console.error("Polyline decoding failed", e);
-      return [];
-    }
-  }, [routePolyline]);
-
-  if (!isLoaded) return (
-    <div className="w-full h-full bg-[#050505] flex items-center justify-center">
-      <div className="text-pink animate-pulse font-bold text-[10px] uppercase tracking-widest font-mono">
-        Establishing Link...
-      </div>
+const Loading = () => (
+  <div className="w-full h-full bg-[#050505] flex items-center justify-center">
+    <div className="text-pink animate-pulse font-bold text-[10px] uppercase tracking-widest font-mono">
+      Establishing Link...
     </div>
-  );
+  </div>
+);
 
-  return (
-    <GoogleMap
-      mapContainerStyle={mapContainerStyle}
-      center={center}
-      zoom={11}
-      options={mapOptions}
-    >
-      {/* IBM Destination */}
-      <Marker 
-        position={IBM_LOCATION}
-        zIndex={100}
-        icon={{
-          path: "M -2,0 L -2,-4 L 2,-4 L 2,0 L 2,4 L -2,4 Z",
-          fillColor: "#1f6abf",
-          fillOpacity: 1,
-          strokeWeight: 2,
-          strokeColor: "#ffffff",
-          scale: 4
-        }}
-        title="IBM SVL (555 Bailey Ave)"
-      />
-
-      {/* Intern Markers */}
-      {markers.map((m, i) => {
-        const circlePath = (window as any).google?.maps?.SymbolPath?.CIRCLE ?? 0;
-        
-        let color = m.type === 'driver' ? '#3b82f6' : '#ff006e';
-        if (m.isMe) color = '#facc15';
-
-        const isFilled = m.isMe || m.isMatched || (m.type === 'driver' && m.isFull);
-
-        return (
-          <Marker
-            key={i}
-            position={{ lat: m.lat, lng: m.lng }}
-            zIndex={m.isMe ? 1000 : m.isSelected ? 500 : 10}
-            title={m.name}
-            onClick={() => onMarkerClick?.(m.id)}
-            icon={{
-              path: circlePath,
-              fillColor: color,
-              fillOpacity: isFilled ? 1 : 0.15,
-              strokeWeight: 2,
-              strokeColor: color,
-              scale: m.isSelected ? 9 : 7
-            }}
-          />
-        );
-      })}
-
-      {routePolyline && (
-        <Polyline
-          path={decodedPath}
-          options={{
-            strokeColor: "#FF2D78",
-            strokeOpacity: 0.8,
-            strokeWeight: 3,
-          }}
-        />
-      )}
-    </GoogleMap>
-  );
-};
+const MapView: React.FC<MapViewProps> = (props) => (
+  <Suspense fallback={<Loading />}>
+    <LeafletMap {...props} />
+  </Suspense>
+);
 
 export default MapView;

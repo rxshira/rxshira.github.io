@@ -1,3 +1,5 @@
+import type { FieldValue, Timestamp } from 'firebase/firestore';
+
 export type AccessStatus = 'pending' | 'approved' | 'rejected';
 
 export interface CarpoolUser {
@@ -26,7 +28,7 @@ export interface CarpoolUser {
   rejection_action?: 'fix' | 'contact';
   submission_count?: number;
   is_admin: boolean;
-  created_at: any; // Firestore Timestamp
+  created_at: Timestamp | FieldValue | null; // FieldValue = serverTimestamp() not yet written; null while pending
 }
 
 export interface Carpool {
@@ -39,7 +41,7 @@ export interface Carpool {
   estimated_duration: number; // in minutes
   estimated_distance: number; // in miles or km
   route_polyline: string;
-  created_at: any;
+  created_at: Timestamp | Date | null; // Date for locally-built suggestions (see runMatchingAlgorithm)
 }
 
 export interface RideRequest {
@@ -49,7 +51,7 @@ export interface RideRequest {
   type: 'pickup_request' | 'drive_offer';
   status: 'pending' | 'accepted' | 'rejected';
   notes?: string;
-  created_at: any;
+  created_at: Timestamp | null;
 }
 
 export interface SystemLog {
@@ -59,5 +61,5 @@ export interface SystemLog {
   action: string;
   details: string;
   type: 'info' | 'warning' | 'success' | 'error';
-  created_at: any;
+  created_at: Timestamp | null;
 }

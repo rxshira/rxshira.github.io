@@ -10,8 +10,8 @@ export interface Project {
     website?: string;
     video?: string;
   };
-  bgColor: string;
-  textColor: string;
+  bgColor?: string;
+  textColor?: string;
   featured?: boolean;
   hasImage?: boolean;
   imagePath?: string;
@@ -48,7 +48,7 @@ export const projects: Project[] = [
     subtitle: 'Route-aware carpool matching for IBM interns',
     timeline: 'May 2026',
     description: `A full-stack carpool platform for IBM interns and new grads commuting to the San Jose campus. A route-aware algorithm pairs drivers with riders whose pickups add minimal detour—respecting each person's detour tolerance and seat count—using traffic-aware Google Directions routing plus a proximity pre-filter to cut API cost. Built around a real-time map dashboard with bidirectional map/roster sync, an offer-letter verification workflow with admin approvals and a 3-strike lockout, auto-forming carpools from ride requests, and secure email notifications via an authenticated Firebase Cloud Function.`,
-    techStack: ['React', 'TypeScript', 'Firebase', 'Google Maps API', 'Firestore', 'Cloud Functions'],
+    techStack: ['React', 'TypeScript', 'Firebase', 'Leaflet', 'OpenStreetMap', 'Firestore', 'Cloud Functions'],
     links: {
       website: 'https://rxshira.github.io/carpool'
     },

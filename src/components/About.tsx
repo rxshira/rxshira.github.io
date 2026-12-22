@@ -3,17 +3,35 @@ import { motion } from 'framer-motion';
 import { useData } from '../context/DataContext';
 import GlowWrapper from './GlowWrapper';
 import HeroPhoto from './HeroPhoto';
+import { safeHref, safeSpotifyEmbed } from '../lib/safeUrl';
 
-// Minimal, dependency-free markdown → HTML for the About bio. Escapes HTML first,
-// then applies a small subset: headings, bold, italic, links, and bullet lists.
+// Minimal, dependency-free markdown → HTML for the About bio. Everything is
+// HTML-escaped (including quotes) and link targets must be http(s)/mailto, so the
+// stored text can't inject markup or javascript: links.
+const esc = (s: string) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const emphasis = (escaped: string) =>
+  escaped
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+
+const inline = (s: string): string => {
+  const link = /\[([^\]]+)\]\(([^)\s]+)\)/g;
+  let out = '';
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = link.exec(s))) {
+    out += emphasis(esc(s.slice(last, m.index)));
+    const href = safeHref(m[2]);
+    out += href
+      ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="text-pink hover:opacity-80 underline">${emphasis(esc(m[1]))}</a>`
+      : emphasis(esc(m[1]));
+    last = link.lastIndex;
+  }
+  return out + emphasis(esc(s.slice(last)));
+};
+
 const renderMarkdown = (md: string): string => {
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  const inline = (s: string) =>
-    esc(s)
-      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-      .replace(/\*([^*]+)\*/g, '<em>$1</em>')
-      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-pink hover:opacity-80 underline">$1</a>');
-
   const lines = md.split('\n');
   let html = '';
   let inList = false;
@@ -48,7 +66,10 @@ const About = () => {
   const name = settings?.name || 'Shira Rubin';
   const md = settings?.aboutMarkdown || '';
   const aboutImage = settings?.aboutImage || settings?.heroImage || '';
-  const links = settings?.aboutLinks || [];
+  const links = (settings?.aboutLinks || [])
+    .map(l => ({ label: l?.label || '', href: safeHref(l?.url) }))
+    .filter((l): l is { label: string; href: string } => !!l.href && !!l.label);
+  const spotify = safeSpotifyEmbed(settings?.spotifyLink);
 
   const handleNav = (link: { id?: string; to?: string }) => {
     navigate('/');
@@ -79,16 +100,17 @@ const About = () => {
 
             {md.trim() && <div dangerouslySetInnerHTML={{ __html: renderMarkdown(md) }} />}
 
-            {settings?.spotifyLink && (
+            {(spotify || links.length > 0) && (
               <div className="mt-10 max-w-md">
-                {settings.musicCaption?.trim() && (
+                {spotify && settings?.musicCaption?.trim() && (
                   <p className="text-base md:text-lg text-pink leading-relaxed font-medium mb-4">
-                    {settings.musicCaption}
+                    {settings?.musicCaption}
                   </p>
                 )}
-                <div className="rounded-xl overflow-hidden border border-white/10 shadow-2xl">
+                {spotify && <div className="rounded-xl overflow-hidden border border-white/10 shadow-2xl">
                   <iframe
-                    src={settings.spotifyLink}
+                    src={spotify}
+                    title="Spotify playlist"
                     width="100%"
                     height="152"
                     frameBorder="0"
@@ -96,12 +118,12 @@ const About = () => {
                     allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
                     loading="lazy"
                   />
-                </div>
+                </div>}
 
                 {links.length > 0 && (
                   <div className="mt-5 flex flex-wrap gap-3">
                     {links.map((link, i) => (
-                      <a key={i} href={link.url} target="_blank" rel="noopener noreferrer">
+                      <a key={i} href={link.href} target="_blank" rel="noopener noreferrer">
                         <GlowWrapper className="card !p-3 !px-5 text-sm font-bold text-white hover:text-pink transition-colors">
                           {link.label}
                         </GlowWrapper>

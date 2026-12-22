@@ -12,17 +12,18 @@
     "build:gh-pages": "GITHUB_PAGES=true npm run build"
   },
   "dependencies": {
-    "@dataconnect/generated": "file:src/dataconnect-generated",
-    "@react-google-maps/api": "^2.20.8",
     "firebase": "^12.9.0",
     "framer-motion": "^11.0.0",
+    "leaflet": "^1.9.4",
     "lucide-react": "^0.344.0",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-howler": "^3.7.11",
+    "react-leaflet": "^4.2.1",
     "react-router-dom": "^7.13.0"
   },
   "devDependencies": {
+    "@types/leaflet": "^1.9.23",
     "@types/node": "^20.11.0",
     "@types/react": "^18.2.43",
     "@types/react-dom": "^18.2.17",

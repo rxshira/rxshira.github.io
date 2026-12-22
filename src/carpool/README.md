@@ -2,32 +2,45 @@
 
 This feature has been successfully integrated as an isolated module in `src/carpool`.
 
-## Google Maps Integration (Final Step)
+## Maps, Geocoding & Routing (no API key)
 
-To enable real-world routing and traffic-aware matching, follow these steps:
+The carpool app uses free, keyless OpenStreetMap-based services. There is
+nothing to configure: no API key, no `.env` entry, no GitHub secret.
 
-### 1. API Key Setup
-1. Go to the [Google Cloud Console](https://console.cloud.google.com/).
-2. Enable the following APIs:
-   - Maps JavaScript API
-   - Directions API
-   - Geocoding API
-   - Distance Matrix API
-3. Create an API Key and add it to your `.env` file:
-   ```env
-   VITE_GOOGLE_MAPS_API_KEY=your_key_here
-   ```
+| Feature | Service | Code |
+| --- | --- | --- |
+| Map display | [Leaflet](https://leafletjs.com) + [react-leaflet v4](https://react-leaflet.js.org) with OpenStreetMap tiles (`tile.openstreetmap.org`) | `components/MapView.tsx` (lazy wrapper) and `components/LeafletMap.tsx` |
+| Address to coordinates | [Nominatim](https://nominatim.org) (`nominatim.openstreetmap.org`) | `lib/geoService.ts` `geocode()` |
+| Routes, distances, drive times | [OSRM](https://project-osrm.org) public server (`router.project-osrm.org`) | `lib/geoService.ts` `routingService` |
 
-### 2. Swap Mock Service for Real Google Maps
-I have designed the `matching.ts` algorithm to be service-agnostic. 
-Once you have the key, you can implement a `GoogleDistanceService` in `src/carpool/lib/googleService.ts` that calls the Google Directions API and swap it in `CarpoolAdmin.tsx`.
+### Limits and etiquette
+- **Nominatim:** max 1 request/second, results must be cached, no bulk
+  geocoding ([policy](https://operations.osmfoundation.org/policies/nominatim/)).
+  `geoService.ts` throttles requests, caches results in memory and in
+  `localStorage` (`carpool.geocode.v1`), and limits results to the US. If a
+  lookup fails, `ProfileForm` tells the user and asks before saving with a
+  fallback location.
+- **OSRM demo server:** fair use only, no uptime guarantee. Requests are
+  throttled to 1/second and identical routes are cached per session. Matching
+  pre-filters candidates by straight-line distance to keep the request count low.
+- **OSM tiles:** light usage only, attribution required (shown on the map). The
+  dark look is a CSS filter over standard tiles. For heavy traffic, switch the
+  `TileLayer` URL to a dedicated tile provider.
 
-### 3. Geocoding
-Currently, the `ProfileForm` uses hardcoded coordinates for San Jose. 
-With the API key enabled, you should update `ProfileForm.tsx` to geocode the user's address upon saving:
-```typescript
-const response = await fetch(`https://maps.googleapis.com/maps/api/geocode/json?address=${address}&key=${API_KEY}`);
-```
+### No live traffic
+None of these services have traffic data. Durations are free-flow
+**estimated drive times**, so real rush-hour commutes will usually be longer.
+Detour comparisons in `matching.ts` still work because they compare routes
+against each other.
+
+### Route polylines
+Routes are requested with `geometries=polyline` (precision 5, the same encoding
+Google used), so `route_polyline` values already stored in Firestore still
+render. `decodePolyline()` in `geoService.ts` decodes them for Leaflet.
+
+### Matching
+`matching.ts` is service-agnostic: pass `routingService` from `geoService.ts`
+(or `mockDistanceService` for offline testing) to `runMatchingAlgorithm`.
 
 ## Security & Isolation
 - All carpool logic is in `src/carpool`.

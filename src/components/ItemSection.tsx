@@ -3,6 +3,7 @@ import { useState, useMemo } from 'react';
 import { Github, Play, ExternalLink, ChevronDown, ChevronUp } from 'lucide-react';
 import { Project } from '../context/DataContext';
 import GlowWrapper from './GlowWrapper';
+import { safeHref, safeImageSrc } from '../lib/safeUrl';
 import { Link } from 'react-router-dom';
 
 interface ItemSectionProps {
@@ -24,9 +25,11 @@ const ItemSection = ({ id, title, items, seeAllLink, maxVisible }: ItemSectionPr
 
   // Show only starred (featured) items, capped at `maxVisible`. If nothing is
   // starred, fall back to the first few so the section never looks empty.
-  const starred = items.filter((i) => i.featured);
-  const base = starred.length > 0 ? starred : items;
-  const visibleItems = base.slice(0, maxVisible ?? base.length);
+  const visibleItems = useMemo(() => {
+    const starred = items.filter((i) => i.featured);
+    const base = starred.length > 0 ? starred : items;
+    return base.slice(0, maxVisible ?? base.length);
+  }, [items, maxVisible]);
   const hasMore = items.length > visibleItems.length;
 
   // Distribute into 3 columns so an expanding card pushes the ones below it in
@@ -35,7 +38,7 @@ const ItemSection = ({ id, title, items, seeAllLink, maxVisible }: ItemSectionPr
     const cols: Project[][] = [[], [], []];
     visibleItems.forEach((item, i) => cols[i % 3].push(item));
     return cols;
-  }, [items, maxVisible]);
+  }, [visibleItems]);
 
   if (!items || items.length === 0) return null;
 
@@ -93,9 +96,9 @@ const ItemSection = ({ id, title, items, seeAllLink, maxVisible }: ItemSectionPr
                           {project.achievement && (
                             <p className="text-base font-bold text-pink">Achievement: {project.achievement}</p>
                           )}
-                          {project.imagePath && (
+                          {safeImageSrc(project.imagePath) && (
                             <img
-                              src={project.imagePath.startsWith('http') || project.imagePath.startsWith('data:') ? project.imagePath : `/images/${project.imagePath}`}
+                              src={safeImageSrc(project.imagePath)}
                               alt={project.title}
                               className="w-full border border-white/10 shadow-lg object-cover"
                               onError={(e) => (e.currentTarget.style.display = 'none')}
@@ -103,18 +106,18 @@ const ItemSection = ({ id, title, items, seeAllLink, maxVisible }: ItemSectionPr
                           )}
 
                           <div className="flex flex-wrap gap-6">
-                            {project.links?.github && (
-                              <a href={project.links.github} target="_blank" rel="noopener noreferrer" className="text-pink hover:opacity-80 transition-colors inline-flex items-center gap-2 text-base font-semibold">
+                            {safeHref(project.links?.github) && (
+                              <a href={safeHref(project.links?.github)} target="_blank" rel="noopener noreferrer" className="text-pink hover:opacity-80 transition-colors inline-flex items-center gap-2 text-base font-semibold">
                                 <Github className="w-5 h-5" /> GitHub
                               </a>
                             )}
-                            {project.links?.website && (
-                              <a href={project.links.website} target="_blank" rel="noopener noreferrer" className="text-pink hover:opacity-80 transition-colors inline-flex items-center gap-2 text-base font-semibold">
+                            {safeHref(project.links?.website) && (
+                              <a href={safeHref(project.links?.website)} target="_blank" rel="noopener noreferrer" className="text-pink hover:opacity-80 transition-colors inline-flex items-center gap-2 text-base font-semibold">
                                 <ExternalLink className="w-5 h-5" /> Website
                               </a>
                             )}
-                            {project.links?.video && (
-                              <a href={project.links.video} target="_blank" rel="noopener noreferrer" className="text-pink hover:opacity-80 transition-colors inline-flex items-center gap-2 text-base font-semibold">
+                            {safeHref(project.links?.video) && (
+                              <a href={safeHref(project.links?.video)} target="_blank" rel="noopener noreferrer" className="text-pink hover:opacity-80 transition-colors inline-flex items-center gap-2 text-base font-semibold">
                                 <Play className="w-5 h-5" /> Video
                               </a>
                             )}

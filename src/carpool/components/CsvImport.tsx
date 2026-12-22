@@ -1,7 +1,8 @@
 import React, { useState, useRef } from 'react';
 import { collection, addDoc, query, where, getDocs, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
-import { Upload, FileText, CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { describeError } from '../lib/errors';
+import { Upload, CheckCircle2, AlertCircle, X } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface CsvRow {
@@ -11,7 +12,7 @@ interface CsvRow {
   zip_code: string;
   has_car: boolean;
   phone_number: string;
-  [key: string]: any;
+  [key: string]: string | boolean | undefined;
 }
 
 const CsvImport = () => {
@@ -30,11 +31,10 @@ const CsvImport = () => {
     for (let i = 1; i < lines.length; i++) {
       if (!lines[i].trim()) continue;
       const values = lines[i].split(',').map(v => v.trim());
-      const row: any = {};
+      const row: Record<string, string | boolean | undefined> = {};
       headers.forEach((header, index) => {
-        let value: any = values[index];
-        if (header === 'has_car') value = value?.toLowerCase() === 'yes' || value?.toLowerCase() === 'true';
-        row[header] = value;
+        const raw: string | undefined = values[index];
+        row[header] = header === 'has_car' ? raw?.toLowerCase() === 'yes' || raw?.toLowerCase() === 'true' : raw;
       });
       
       if (row.email && row.full_name) {
@@ -65,35 +65,52 @@ const CsvImport = () => {
   const startImport = async () => {
     setImporting(true);
     setProgress(0);
+    setError(null);
+    setSuccess(null);
     let imported = 0;
+    let skipped = 0;
+    let failed = 0;
+    let lastError: unknown = null;
 
-    for (const row of data) {
-      try {
-        // Check if user already exists
-        const q = query(collection(db, 'carpool_users'), where('email', '==', row.email));
-        const snap = await getDocs(q);
-        
-        if (snap.empty) {
-          await addDoc(collection(db, 'carpool_users'), {
-            ...row,
-            access_status: 'pending',
-            is_admin: false,
-            created_at: serverTimestamp(),
-            // Initial dummy coordinates
-            latitude: 37.3382,
-            longitude: -121.8863,
-          });
-          imported++;
+    try {
+      for (let i = 0; i < data.length; i++) {
+        const row = data[i];
+        try {
+          // Skip people who already have a profile with this email.
+          const q = query(collection(db, 'carpool_users'), where('email', '==', row.email));
+          const snap = await getDocs(q);
+
+          if (snap.empty) {
+            await addDoc(collection(db, 'carpool_users'), {
+              ...row,
+              access_status: 'pending',
+              is_admin: false,
+              created_at: serverTimestamp(),
+              // Initial dummy coordinates
+              latitude: 37.3382,
+              longitude: -121.8863,
+            });
+            imported++;
+          } else {
+            skipped++;
+          }
+        } catch (err) {
+          console.error("Import error for row:", row, err);
+          failed++;
+          lastError = err;
         }
-      } catch (err) {
-        console.error("Import error for row:", row, err);
+        setProgress(Math.round(((i + 1) / data.length) * 100));
       }
-      setProgress(Math.round(((imported + 1) / data.length) * 100));
+    } finally {
+      setImporting(false);
     }
 
-    setSuccess(`Successfully imported ${imported} new users.`);
-    setData([]);
-    setImporting(false);
+    setSuccess(`Imported ${imported} new users${skipped ? `, skipped ${skipped} existing` : ''}.`);
+    if (failed) {
+      setError(`${failed} row(s) failed: ${describeError(lastError, 'unknown error')}`);
+    } else {
+      setData([]);
+    }
   };
 
   return (

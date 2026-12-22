@@ -12,12 +12,21 @@ import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db, isConfigValid } from '../lib/firebase';
 import { auth } from '../lib/firebaseAuth';
 import { CarpoolUser } from '../carpool/types';
+import { isSiteAdminUser } from '../lib/siteAdmin';
 
 interface AuthContextType {
+  // Typed loosely because carpool code relies on it (e.g. user?.uid passed as string).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   user: FirebaseUser | any | null;
   carpoolUser: CarpoolUser | null;
   loading: boolean;
+  /** Carpool admin (env allow-list or carpool_users.is_admin). UI only. */
   isAdmin: boolean;
+  /**
+   * May edit the public site content. Mirrors isAdmin() in firestore.rules, which is
+   * what actually enforces it; this only decides what the admin UI shows.
+   */
+  isSiteAdmin: boolean;
   authError: string | null;
   signup: (email: string, pass: string) => Promise<void>;
   loginWithEmail: (email: string, pass: string) => Promise<void>;
@@ -29,8 +38,33 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Friendlier text for the common Firebase Auth failures.
+const authMessage = (error: unknown): string => {
+  const code = (error as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return 'Sign-in was cancelled.';
+    case 'auth/popup-blocked':
+      return 'The browser blocked the sign-in popup. Allow popups for this site and try again.';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+    case 'auth/invalid-email':
+      return 'Wrong email or password.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Wait a few minutes and try again.';
+    case 'auth/network-request-failed':
+      return "Couldn't reach Firebase. Check your connection and try again.";
+    case 'auth/unauthorized-domain':
+      return 'This domain is not authorised for sign-in (add it under Firebase Console > Authentication > Settings > Authorized domains).';
+    default:
+      return (error as { message?: string })?.message || String(error);
+  }
+};
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<FirebaseUser | null>(null);
   const [carpoolUser, setCarpoolUser] = useState<CarpoolUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -80,14 +114,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Clear any leftover session from the old password login, which never signed in to Firebase.
     localStorage.removeItem('admin_session');
 
-    // Listen to Firebase Auth
+    // Listen to Firebase Auth. This also fires when a session ends or can't be
+    // refreshed (signed out elsewhere, account disabled), so the UI follows.
     if (isConfigValid) {
+      let active = true;
       const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
         if (firebaseUser) {
           setUser(firebaseUser);
           const cUser = await fetchCarpoolUser(firebaseUser.uid);
+          if (!active) return;
           setCarpoolUser(cUser);
-          
+
           const isEmailAdmin = checkAdminStatus(firebaseUser.email);
           setIsAdmin(isEmailAdmin || (cUser?.is_admin ?? false));
         } else {
@@ -97,7 +134,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setLoading(false);
       });
-      return unsubscribe;
+      return () => {
+        active = false;
+        unsubscribe();
+      };
     } else {
       setLoading(false);
     }
@@ -111,11 +151,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const provider = new GoogleAuthProvider();
       const result = await signInWithPopup(auth, provider);
-      await ensureCarpoolUserExists(result.user);
       setUser(result.user);
-    } catch (error: any) {
+      try {
+        await ensureCarpoolUserExists(result.user);
+      } catch (error) {
+        // The sign-in itself worked; don't block the site admin on a carpool profile.
+        console.error("Could not create carpool profile:", error);
+      }
+    } catch (error) {
       console.error("Google login failed:", error);
-      setAuthError(error.message);
+      setAuthError(authMessage(error));
     }
   };
 
@@ -125,8 +170,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const result = await createUserWithEmailAndPassword(auth, email, pass);
       await ensureCarpoolUserExists(result.user);
       setUser(result.user);
-    } catch (error: any) {
-      setAuthError(error.message);
+    } catch (error) {
+      setAuthError(authMessage(error));
       throw error;
     }
   };
@@ -139,8 +184,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setCarpoolUser(cUser);
       setUser(result.user);
       setIsAdmin(checkAdminStatus(result.user.email) || cUser?.is_admin || false);
-    } catch (error: any) {
-      setAuthError(error.message);
+    } catch (error) {
+      setAuthError(authMessage(error));
       throw error;
     }
   };
@@ -172,6 +217,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       carpoolUser, 
       loading, 
       isAdmin, 
+      isSiteAdmin: isSiteAdminUser(user),
       authError, 
       signup,
       loginWithEmail,
@@ -185,6 +231,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (context === undefined) {

@@ -14,11 +14,11 @@ const IBM_DESTINATION = { lat: 37.2144, lng: -121.7825 }; // 555 Bailey Ave
 
 export interface RouteInfo {
   distance: number; // in meters
-  duration: number; // in seconds
-  polyline: string;
+  duration: number; // in seconds (free-flow drive-time estimate, no live traffic)
+  polyline: string; // precision-5 encoded polyline
 }
 
-// Interface for distance service (can be Google or Mock)
+// Interface for distance service (OSRM via geoService.ts, or the mock)
 export interface DistanceService {
   getRoute: (origin: { lat: number, lng: number }, destination: { lat: number, lng: number }, waypoints?: { lat: number, lng: number }[]) => Promise<RouteInfo>;
 }
@@ -38,8 +38,7 @@ export const runMatchingAlgorithm = async (
   for (const driver of sortedDrivers) {
     if (driver.seats_available <= 0) continue;
 
-    const currentCarpoolMembers: CarpoolUser[] = [];
-    let currentSeats = driver.seats_available;
+    const currentSeats = driver.seats_available;
     
     // 1. Baseline: Driver -> IBM
     const baseline = await service.getRoute(
@@ -57,11 +56,12 @@ export const runMatchingAlgorithm = async (
         const dist = Math.sqrt(dx * dx + dy * dy);
         return { rider: r, roughDist: dist, score: 0 };
       })
-      // Only keep people within a reasonable rough "box" to save API credits
+      // Only keep people within a reasonable rough "box" to limit calls to the
+      // public routing server (rate-limited to ~1 req/s)
       // 0.1 degrees is roughly 7 miles / 11 km
       .filter(p => p.roughDist < 0.2) 
       .sort((a, b) => a.roughDist - b.roughDist)
-      .slice(0, 10); // Only evaluate the 10 closest people with expensive API
+      .slice(0, 10); // Only evaluate the 10 closest people with the routing service
 
     for (let i = 0; i < candidates.length; i++) {
       const candidate = candidates[i].rider;

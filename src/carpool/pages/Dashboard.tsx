@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { collection, query, where, onSnapshot, doc, updateDoc, arrayUnion, addDoc, setDoc, serverTimestamp, deleteDoc } from 'firebase/firestore';
-import { getFunctions, httpsCallable } from 'firebase/functions';
+import { collection, query, where, onSnapshot, doc, addDoc, serverTimestamp, deleteDoc, FirestoreError } from 'firebase/firestore';
+import { acceptRideRequest } from '../lib/functions';
+import { describeError, isPermissionDenied } from '../lib/errors';
 import { db } from '../../lib/firebase';
 import { Carpool, CarpoolUser, RideRequest } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MapPin, Clock, Users, Car, Shield, Search, ArrowRight, Activity, CheckCircle, MoreVertical, Send, Bell, X, Calendar, Mail, Undo2 } from 'lucide-react';
+import { Clock, Activity, MoreVertical, Send, Bell, X, Undo2 } from 'lucide-react';
 import MapView from '../components/MapView';
-import { GoogleDistanceService } from '../lib/googleService';
+import { routingService } from '../lib/geoService';
 import { logSystemAction } from '../lib/logging';
 
 const Dashboard = () => {
@@ -16,10 +17,7 @@ const Dashboard = () => {
   const [carpools, setCarpools] = useState<Carpool[]>([]);
   const [incomingRequests, setIncomingRequests] = useState<RideRequest[]>([]);
   const [sentRequests, setSentRequests] = useState<RideRequest[]>([]);
-  const [myCarpool, setMyCarpool] = useState<Carpool | null>(null);
-  const [myMembers, setMyMembers] = useState<CarpoolUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm] = useState('');
   const [filter, setFilter] = useState<'all' | 'drivers' | 'riders' | 'matched'>('all');
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [tempRoute, setTempRoute] = useState<string | null>(null);
@@ -34,120 +32,108 @@ const Dashboard = () => {
     return null;
   }, [focusedUserId, allUsers]);
 
-  const [routeLegs, setRouteLegs] = useState<any[]>([]);
-  const [totalDurationSeconds, setTotalDurationSeconds] = useState(0);
   const [viewArrivalTime, setViewArrivalTime] = useState<string>(carpoolUser?.preferred_arrival_time || '09:00');
-  const [isUpdatingTime, setIsUpdatingTime] = useState(false);
 
   useEffect(() => {
     if (carpoolUser?.preferred_arrival_time) setViewArrivalTime(carpoolUser.preferred_arrival_time);
   }, [carpoolUser]);
 
+  // Live data. Runs only once auth is known (CarpoolGuard waits for it) and
+  // re-subscribes if the signed-in account changes. Every listener reports
+  // errors to the UI; permission errors re-check the profile so CarpoolGuard
+  // can show the Access Pending / Denied screen if access was revoked.
+  const [dataError, setDataError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const uid: string | undefined = user?.uid;
+  const onListenError = (what: string) => (err: FirestoreError) => {
+    console.error(`Dashboard ${what} listener failed`, err);
+    setDataError(describeError(err, `Could not load ${what}.`));
+    if (isPermissionDenied(err)) refreshCarpoolUser().catch(() => {});
+  };
+
   useEffect(() => {
+    if (!uid) return;
+    setDataError(null);
     const qUsers = query(collection(db, 'carpool_users'), where('access_status', '==', 'approved'));
     const unsubUsers = onSnapshot(qUsers, (snap) => {
       const users: CarpoolUser[] = [];
-      snap.forEach(doc => users.push(doc.data() as CarpoolUser));
+      snap.forEach(d => users.push({ ...(d.data() as CarpoolUser), id: d.id }));
       setAllUsers(users);
-    });
-    const qPools = query(collection(db, 'carpools'));
-    const unsubPools = onSnapshot(qPools, (snap) => {
+    }, onListenError('the roster'));
+    const unsubPools = onSnapshot(query(collection(db, 'carpools')), (snap) => {
       const pools: Carpool[] = [];
-      snap.forEach(doc => pools.push(doc.data() as Carpool));
+      snap.forEach(d => pools.push({ ...(d.data() as Carpool), id: d.id }));
       setCarpools(pools);
-      const myPool = pools.find(p => p.member_ids.includes(user?.uid || ''));
-      setMyCarpool(myPool || null);
-    });
-    let unsubIncoming = () => {};
-    let unsubSent = () => {};
-    if (user?.uid) {
-      const qIncoming = query(collection(db, 'ride_requests'), where('receiver_id', '==', user.uid), where('status', '==', 'pending'));
-      unsubIncoming = onSnapshot(qIncoming, (snap) => {
-        const reqs: RideRequest[] = [];
-        snap.forEach(doc => reqs.push({ id: doc.id, ...doc.data() } as RideRequest));
-        setIncomingRequests(reqs);
-      });
-      const qSent = query(collection(db, 'ride_requests'), where('sender_id', '==', user.uid), where('status', '==', 'pending'));
-      unsubSent = onSnapshot(qSent, (snap) => {
-        const reqs: RideRequest[] = [];
-        snap.forEach(doc => reqs.push({ id: doc.id, ...doc.data() } as RideRequest));
-        setSentRequests(reqs);
-      });
-    }
+    }, onListenError('carpools'));
+    const qIncoming = query(collection(db, 'ride_requests'), where('receiver_id', '==', uid), where('status', '==', 'pending'));
+    const unsubIncoming = onSnapshot(qIncoming, (snap) => {
+      const reqs: RideRequest[] = [];
+      snap.forEach(d => reqs.push({ id: d.id, ...d.data() } as RideRequest));
+      setIncomingRequests(reqs);
+    }, onListenError('incoming requests'));
+    const qSent = query(collection(db, 'ride_requests'), where('sender_id', '==', uid), where('status', '==', 'pending'));
+    const unsubSent = onSnapshot(qSent, (snap) => {
+      const reqs: RideRequest[] = [];
+      snap.forEach(d => reqs.push({ id: d.id, ...d.data() } as RideRequest));
+      setSentRequests(reqs);
+    }, onListenError('sent requests'));
     return () => { unsubUsers(); unsubPools(); unsubIncoming(); unsubSent(); };
-  }, [user]);
+    // onListenError is recreated each render (and refreshCarpoolUser may be too); listing it would re-subscribe every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uid]);
 
-  useEffect(() => {
-    if (myCarpool) {
-      const qMembers = query(collection(db, 'carpool_users'), where('id', 'in', myCarpool.member_ids));
-      const unsub = onSnapshot(qMembers, async (snap) => {
-        const members: CarpoolUser[] = [];
-        snap.forEach(doc => members.push(doc.data() as CarpoolUser));
-        const sorted = [...members].sort((a, b) => {
-          if (a.id === myCarpool.driver_id) return -1;
-          if (b.id === myCarpool.driver_id) return 1;
-          return myCarpool.pickup_order.indexOf(a.id) - myCarpool.pickup_order.indexOf(b.id);
-        });
-        setMyMembers(sorted);
-        const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || import.meta.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-        if (apiKey && sorted.length > 1) {
-          try {
-            const service = new GoogleDistanceService(apiKey);
-            const route = await service.getRoute({ lat: sorted[0].latitude, lng: sorted[0].longitude }, { lat: 37.194697, lng: -121.745837 }, sorted.slice(1).map(r => ({ lat: r.latitude, lng: r.longitude })));
-            if (route.legs) { setRouteLegs(route.legs); setTotalDurationSeconds(route.duration); }
-          } catch (err) { console.error(err); }
-        }
-        setLoading(false);
-      });
-      return unsub;
-    } else { setLoading(false); setRouteLegs([]); setTotalDurationSeconds(0); }
-  }, [myCarpool, user]);
+  const [busyRequestId, setBusyRequestId] = useState<string | null>(null);
 
   const handleCancelRequest = async (requestId: string) => {
     if (!window.confirm("Cancel this request?")) return;
+    setActionError(null);
     try {
       await deleteDoc(doc(db, 'ride_requests', requestId));
       await logSystemAction(user?.uid || 'system', carpoolUser?.full_name || 'User', 'request_cancelled', `Cancelled a pending ride request.`, 'warning');
-    } catch (err) { console.error("Cancel failed", err); }
+    } catch (err) {
+      console.error("Cancel failed", err);
+      setActionError(describeError(err, 'Could not cancel the request.'));
+    }
   };
 
+  // Carpool membership is written server-side (Cloud Function) so clients
+  // can't add themselves to arbitrary carpools.
   const handleAcceptRequest = async (req: RideRequest) => {
+    if (busyRequestId) return;
+    setActionError(null);
+    setBusyRequestId(req.id);
     try {
-      await updateDoc(doc(db, 'ride_requests', req.id), { status: 'accepted' });
-      const sender = allUsers.find(u => u.id === req.sender_id);
-      let targetPool = carpools.find(p => p.member_ids.includes(user?.uid) || p.member_ids.includes(req.sender_id));
-      if (targetPool) {
-        await updateDoc(doc(db, 'carpools', targetPool.id), { member_ids: arrayUnion(user?.uid, req.sender_id), accepted_ids: arrayUnion(user?.uid, req.sender_id), status: 'active' });
-      } else {
-        const driverId = carpoolUser?.has_car ? user?.uid : req.sender_id;
-        const riderId = carpoolUser?.has_car ? req.sender_id : user?.uid;
-        const newPoolRef = doc(collection(db, 'carpools'));
-        await setDoc(newPoolRef, { id: newPoolRef.id, driver_id: driverId, member_ids: [driverId, riderId], pickup_order: [riderId], accepted_ids: [driverId, riderId], status: 'active', created_at: serverTimestamp() });
-      }
-      await logSystemAction(user?.uid || 'system', carpoolUser?.full_name || 'User', 'ride_accepted', `Accepted ride request from ${sender?.full_name || 'intern'}.`, 'success');
+      await acceptRideRequest(req.id);
       alert("Ride confirmed!");
       setShowNotifications(false);
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.error("Accept failed", err);
+      setActionError(describeError(err, 'Could not accept the request.'));
+    } finally {
+      setBusyRequestId(null);
+    }
   };
 
   const handleShowRoute = async (targetUser: CarpoolUser) => {
-    const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY || import.meta.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
-    if (!apiKey) return;
     try {
-      const service = new GoogleDistanceService(apiKey);
-      const route = await service.getRoute({ lat: targetUser.latitude, lng: targetUser.longitude }, { lat: 37.194697, lng: -121.745837 });
+      const route = await routingService.getRoute({ lat: targetUser.latitude, lng: targetUser.longitude }, { lat: 37.194697, lng: -121.745837 });
       setTempRoute(route.polyline);
       setActiveMenuId(null);
     } catch (err) { console.error("Route generation failed", err); }
   };
 
   const handleSendRequest = async (targetUser: CarpoolUser) => {
+    if (!uid) return;
+    setActionError(null);
     try {
-      await addDoc(collection(db, 'ride_requests'), { sender_id: user?.uid, receiver_id: targetUser.id, type: carpoolUser?.has_car ? 'drive_offer' : 'pickup_request', status: 'pending', created_at: serverTimestamp() });
-      await logSystemAction(user?.uid || 'system', carpoolUser?.full_name || 'User', 'request_sent', `Sent request to ${targetUser.full_name}.`, 'info');
+      await addDoc(collection(db, 'ride_requests'), { sender_id: uid, receiver_id: targetUser.id, type: carpoolUser?.has_car ? 'drive_offer' : 'pickup_request', status: 'pending', created_at: serverTimestamp() });
+      await logSystemAction(uid, carpoolUser?.full_name || 'User', 'request_sent', `Sent request to ${targetUser.full_name}.`, 'info');
       alert("Request sent!");
       setActiveMenuId(null);
-    } catch (err) { console.error(err); }
+    } catch (err) {
+      console.error("Send request failed", err);
+      setActionError(describeError(err, 'Could not send the request.'));
+    }
   };
 
   const filteredUsers = allUsers.filter(u => {
@@ -169,9 +155,19 @@ const Dashboard = () => {
             <Bell className={`w-4 h-4 ${(incomingRequests.length + sentRequests.length) > 0 ? 'text-pink animate-bounce' : 'text-white/20'}`} />
             {(incomingRequests.length + sentRequests.length) > 0 && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-pink rounded-full border border-black" />}
           </div>
-          <button onClick={() => logout()} className="text-[11px] text-white border border-white/10 px-3 py-1 rounded transition-colors uppercase font-bold tracking-widest font-mono text-shadow-glow">Sign out</button>
+          <button onClick={() => logout().catch(err => setActionError(describeError(err, 'Sign out failed.')))} className="text-[11px] text-white border border-white/10 px-3 py-1 rounded transition-colors uppercase font-bold tracking-widest font-mono text-shadow-glow">Sign out</button>
         </div>
       </nav>
+
+      {(dataError || actionError) && (
+        <div role="alert" className="flex items-center justify-between gap-4 px-5 py-2 bg-red-500/10 border-b border-red-500/30 text-red-300 text-[11px] font-mono shrink-0 z-40">
+          <span>{actionError || dataError}</span>
+          <div className="flex gap-3 shrink-0">
+            {dataError && !actionError && <button onClick={() => window.location.reload()} className="uppercase tracking-widest text-[9px] font-bold hover:text-white">Reload</button>}
+            <button onClick={() => { setActionError(null); if (!actionError) setDataError(null); }} aria-label="Dismiss"><X className="w-3.5 h-3.5" /></button>
+          </div>
+        </div>
+      )}
 
       <div className="flex border-b border-white/10 bg-[#050505] shrink-0">
         {[ { label: 'Total', val: filteredUsers.length, color: 'text-pink' }, { label: 'Drivers', val: filteredUsers.filter(u=>u.has_car).length, color: '' }, { label: 'Riders', val: filteredUsers.filter(u=>!u.has_car).length, color: '' }, { label: 'Matched', val: filteredUsers.filter(u => carpools.some(p => p.member_ids.includes(u.id))).length, color: 'text-pink' } ].map((s, i) => (
@@ -225,7 +221,7 @@ const Dashboard = () => {
         </aside>
 
         <main className="flex-1 relative bg-[#050505]">
-          <MapView markers={allUsers.filter(u => u.preferred_arrival_time === viewArrivalTime).map(m => ({ lat: m.latitude, lng: m.longitude, id: m.id, name: m.full_name, type: m.has_car ? 'driver' : 'rider', isMe: m.id === user?.uid, isMatched: carpools.some(p => p.member_ids.includes(m.id)), isSelected: focusedUserId === m.id }))} center={mapCenter} onMarkerClick={id => { setFocusedUserId(id); document.getElementById(`roster-item-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} />
+          <MapView markers={allUsers.filter(u => u.preferred_arrival_time === viewArrivalTime).map(m => ({ lat: m.latitude, lng: m.longitude, id: m.id, name: m.full_name, type: m.has_car ? 'driver' : 'rider', isMe: m.id === user?.uid, isMatched: carpools.some(p => p.member_ids.includes(m.id)), isSelected: focusedUserId === m.id }))} center={mapCenter} routePolyline={tempRoute ?? undefined} onMarkerClick={id => { setFocusedUserId(id); document.getElementById(`roster-item-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} />
           <div className="absolute top-4 right-4 bg-black/85 border border-white/10 p-3 px-4 rounded-lg z-20 space-y-2 shadow-2xl text-white"><h4 className="text-[9px] font-mono text-pink uppercase tracking-widest font-bold">Map Legend</h4><div className="space-y-1.5"><div className="flex items-center gap-2 text-[10px] text-white/40"><div className="w-2 h-2 rounded-full bg-yellow-400" /> <span>You</span></div><div className="flex items-center gap-2 text-[10px] text-white/40"><div className="w-2 h-2 rounded-full bg-blue-500" /> <span>Driver</span></div><div className="flex items-center gap-2 text-[10px] text-white/40"><div className="w-2 h-2 rounded-full bg-pink" /> <span>Rider</span></div></div></div>
           
           <AnimatePresence>
@@ -245,7 +241,7 @@ const Dashboard = () => {
                           <div key={req.id} className="bg-white/5 p-3 rounded-sm border border-white/5">
                             <p className="text-[10px] text-white/80 font-mono"><span className="text-white font-bold">{s?.full_name}</span> {req.type === 'drive_offer' ? 'offered a drive.' : 'requested a pickup.'}</p>
                             <div className="flex gap-2 mt-3">
-                              <button onClick={() => handleAcceptRequest(req)} className="flex-1 py-1.5 bg-green-500 text-black text-[9px] font-bold uppercase rounded-sm hover:bg-green-400">Accept</button>
+                              <button onClick={() => handleAcceptRequest(req)} disabled={busyRequestId !== null} className="flex-1 py-1.5 bg-green-500 text-black text-[9px] font-bold uppercase rounded-sm hover:bg-green-400 disabled:opacity-50">{busyRequestId === req.id ? 'Accepting…' : 'Accept'}</button>
                               <button onClick={() => handleCancelRequest(req.id)} className="flex-1 py-1.5 border border-white/10 text-white/40 text-[9px] font-bold uppercase rounded-sm hover:text-white">Ignore</button>
                             </div>
                           </div>

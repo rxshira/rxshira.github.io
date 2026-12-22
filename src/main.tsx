@@ -3,30 +3,24 @@ import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
 import './styles/index.css'
 import { DataProvider } from './context/DataContext'
+import ErrorBoundary from './components/ErrorBoundary'
 
-// Global error handler to prevent silent "black screen" crashes
-window.onerror = function(message, source, lineno, colno, error) {
-  const root = document.getElementById('root');
-  if (root) {
-    root.innerHTML = `
-      <div style="background: #000; color: #ff006e; padding: 40px; font-family: sans-serif; min-h-screen;">
-        <h1>Something went wrong.</h1>
-        <p>${message}</p>
-        <button onclick="localStorage.clear(); location.reload();" style="background: #ff006e; color: white; border: none; padding: 10px 20px; cursor: pointer; font-weight: bold;">
-          Reset Data & Reload
-        </button>
-      </div>
-    `;
-  }
-};
+// Render errors are caught by ErrorBoundary (a message + Reload button). Errors outside
+// rendering (event handlers, async code) are only logged: they used to replace the
+// whole page, which turned harmless background failures into a blank site.
+window.addEventListener('unhandledrejection', (event) => {
+  console.error('Unhandled promise rejection:', event.reason);
+});
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Failed to find the root element');
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
-    <DataProvider>
-      <App />
-    </DataProvider>
+    <ErrorBoundary>
+      <DataProvider>
+        <App />
+      </DataProvider>
+    </ErrorBoundary>
   </React.StrictMode>,
 )

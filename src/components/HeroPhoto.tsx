@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
+import { cssImage } from '../lib/safeUrl';
 
 const STAR_COUNT = 60;
 const BLAST = 240;
@@ -17,6 +18,7 @@ interface HeroPhotoProps {
 }
 
 const HeroPhoto = ({ image, alt, width, height, variant = 'planet' }: HeroPhotoProps) => {
+  const bg = cssImage(image);
   const skyRef = useRef<HTMLDivElement>(null);
   const timers = useRef<number[]>([]);
   const [bursting, setBursting] = useState(false);
@@ -136,10 +138,10 @@ const HeroPhoto = ({ image, alt, width, height, variant = 'planet' }: HeroPhotoP
       </div>
       {variant === 'planet' && <div className="hero-orbit-back" />}
       <div
-        className={`hero-img${image ? '' : ' empty'}`}
-        style={image ? { backgroundImage: `url(${image})` } : undefined}
+        className={`hero-img${bg ? '' : ' empty'}`}
+        style={bg ? { backgroundImage: bg } : undefined}
       />
-      {!image && <span className="hero-img-placeholder" aria-hidden="true">☆</span>}
+      {!bg && <span className="hero-img-placeholder" aria-hidden="true">☆</span>}
       {variant === 'planet' && (
         <>
           <div className="hero-orbit-front" />
