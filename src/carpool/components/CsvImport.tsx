@@ -55,7 +55,7 @@ const CsvImport = () => {
         const parsed = parseCsv(text);
         setData(parsed);
         setError(null);
-      } catch (err) {
+      } catch {
         setError("Failed to parse CSV. Please check the format.");
       }
     };

@@ -19,7 +19,7 @@ const ItemSection = ({ id, title, items, seeAllLink, maxVisible }: ItemSectionPr
 
   const toggleExpand = (itemId: string) => {
     const next = new Set(expandedIds);
-    next.has(itemId) ? next.delete(itemId) : next.add(itemId);
+    if (next.has(itemId)) next.delete(itemId); else next.add(itemId);
     setExpandedIds(next);
   };
 
