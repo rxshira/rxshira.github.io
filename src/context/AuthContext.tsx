@@ -4,12 +4,10 @@ import {
   GoogleAuthProvider, 
   signOut, 
   onAuthStateChanged,
-  createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   User as FirebaseUser 
 } from 'firebase/auth';
-import { doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
-import { db, isConfigValid } from '../lib/firebase';
+import { isConfigValid } from '../lib/firebase';
 import { auth } from '../lib/firebaseAuth';
 import { CarpoolUser } from '../carpool/types';
 import { isSiteAdminUser } from '../lib/siteAdmin';
@@ -70,44 +68,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAdmin, setIsAdmin] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const fetchCarpoolUser = async (uid: string) => {
-    if (!isConfigValid) return null;
-    try {
-      const userDoc = await getDoc(doc(db, 'carpool_users', uid));
-      if (userDoc.exists()) {
-        return userDoc.data() as CarpoolUser;
-      }
-    } catch (error) {
-      console.error("Error fetching carpool user:", error);
-    }
-    return null;
-  };
-
   const checkAdminStatus = (email: string | null) => {
     if (!email) return false;
     const allowedEmails = (import.meta.env.VITE_ALLOWED_EMAILS || '').split(',').map((e: string) => e.trim().toLowerCase());
     return allowedEmails.includes(email.toLowerCase());
-  };
-
-  const ensureCarpoolUserExists = async (firebaseUser: FirebaseUser) => {
-    const userRef = doc(db, 'carpool_users', firebaseUser.uid);
-    const userSnap = await getDoc(userRef);
-    
-    if (!userSnap.exists()) {
-      const newUser: Partial<CarpoolUser> = {
-        id: firebaseUser.uid,
-        full_name: firebaseUser.displayName || '',
-        email: firebaseUser.email || '',
-        access_status: 'pending',
-        is_admin: checkAdminStatus(firebaseUser.email),
-        created_at: serverTimestamp(),
-      };
-      await setDoc(userRef, newUser);
-      setCarpoolUser(newUser as CarpoolUser);
-    } else {
-      setCarpoolUser(userSnap.data() as CarpoolUser);
-    }
-    setIsAdmin(checkAdminStatus(firebaseUser.email) || userSnap.data()?.is_admin || isAdmin);
   };
 
   useEffect(() => {
@@ -121,12 +85,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
         if (firebaseUser) {
           setUser(firebaseUser);
-          const cUser = await fetchCarpoolUser(firebaseUser.uid);
+          // The carpool is closed (Dec 2026): sign-in no longer reads or creates carpool profiles.
           if (!active) return;
-          setCarpoolUser(cUser);
-
-          const isEmailAdmin = checkAdminStatus(firebaseUser.email);
-          setIsAdmin(isEmailAdmin || (cUser?.is_admin ?? false));
+          setCarpoolUser(null);
+          setIsAdmin(checkAdminStatus(firebaseUser.email));
         } else {
           setUser(null);
           setCarpoolUser(null);
@@ -152,38 +114,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const provider = new GoogleAuthProvider();
       const result = await signInWithPopup(auth, provider);
       setUser(result.user);
-      try {
-        await ensureCarpoolUserExists(result.user);
-      } catch (error) {
-        // The sign-in itself worked; don't block the site admin on a carpool profile.
-        console.error("Could not create carpool profile:", error);
-      }
     } catch (error) {
       console.error("Google login failed:", error);
       setAuthError(authMessage(error));
     }
   };
 
-  const signup = async (email: string, pass: string) => {
-    if (!isConfigValid) return;
-    try {
-      const result = await createUserWithEmailAndPassword(auth, email, pass);
-      await ensureCarpoolUserExists(result.user);
-      setUser(result.user);
-    } catch (error) {
-      setAuthError(authMessage(error));
-      throw error;
-    }
+  // Account creation was only for the carpool, which is closed.
+  const signup = async (): Promise<void> => {
+    setAuthError('New accounts are closed.');
+    throw new Error('signup closed');
   };
 
   const loginWithEmail = async (email: string, pass: string) => {
     if (!isConfigValid) return;
     try {
       const result = await signInWithEmailAndPassword(auth, email, pass);
-      const cUser = await fetchCarpoolUser(result.user.uid);
-      setCarpoolUser(cUser);
       setUser(result.user);
-      setIsAdmin(checkAdminStatus(result.user.email) || cUser?.is_admin || false);
+      setIsAdmin(checkAdminStatus(result.user.email));
     } catch (error) {
       setAuthError(authMessage(error));
       throw error;
@@ -202,12 +150,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('testing_session');
   };
 
-  const refreshCarpoolUser = async () => {
-    if (user?.uid) {
-      const cUser = await fetchCarpoolUser(user.uid);
-      setCarpoolUser(cUser);
-    }
-  };
+  // Kept for the (closed, unrouted) carpool code's types; the carpool is closed.
+  const refreshCarpoolUser = async () => {};
 
   const clearError = () => setAuthError(null);
 

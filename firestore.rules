@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// Least-privilege rules for the personal site and the carpool app.
+// Least-privilege rules for the personal site (the carpool app is closed).
 // Server code (Cloud Functions / Admin SDK) bypasses these rules.
 // Keep isAdmin() in sync with storage.rules and functions/src/index.ts.
 
@@ -21,17 +21,6 @@ service cloud.firestore {
       );
     }
 
-    // Caller has an approved carpool profile (costs one document read).
-    function isApproved() {
-      let path = /databases/$(database)/documents/carpool_users/$(request.auth.uid);
-      return signedIn() && exists(path) &&
-        get(path).data.get('access_status', '') == 'approved';
-    }
-
-    function isStr(v, max) {
-      return v is string && v.size() <= max;
-    }
-
     function siteContentKeys() {
       return ['projects', 'work', 'research', 'courses', 'awards', 'volunteering', 'teaching', 'settings'];
     }
@@ -46,145 +35,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ---- Carpool profiles ----------------------------------------------------
-    // Every field a profile document may hold.
-    function profileKeys() {
-      return ['id', 'full_name', 'email', 'role', 'start_month', 'start_date',
-              'address', 'zip_code', 'latitude', 'longitude', 'has_car',
-              'seats_available', 'car_description', 'phone_number',
-              'willing_to_detour', 'max_detour_minutes', 'offer_letter_url',
-              'preferred_arrival_time', 'notes', 'access_status',
-              'submission_count', 'created_at',
-              // Admin-owned: may exist on the doc, but the user can't change them.
-              'is_admin', 'rejection_reason', 'rejection_reasons',
-              'rejection_action'];
-    }
-
-    // Type / size checks for a user-written profile.
-    function validProfile(d, userId) {
-      return d.keys().hasOnly(profileKeys()) &&
-        d.get('id', userId) == userId &&
-        isStr(d.get('full_name', ''), 120) &&
-        isStr(d.get('email', ''), 254) &&
-        d.get('role', 'intern') in ['intern', 'new_grad'] &&
-        d.get('start_month', 'may') in ['may', 'july'] &&
-        isStr(d.get('address', ''), 300) &&
-        isStr(d.get('zip_code', ''), 10) &&
-        d.get('latitude', 0) is number &&
-        d.get('longitude', 0) is number &&
-        d.get('has_car', false) is bool &&
-        d.get('seats_available', 0) is int &&
-        d.get('seats_available', 0) >= 0 && d.get('seats_available', 0) <= 8 &&
-        isStr(d.get('car_description', ''), 200) &&
-        isStr(d.get('phone_number', ''), 30) &&
-        d.get('willing_to_detour', false) is bool &&
-        d.get('max_detour_minutes', 0) is int &&
-        d.get('max_detour_minutes', 0) >= 0 && d.get('max_detour_minutes', 0) <= 120 &&
-        isStr(d.get('offer_letter_url', ''), 2048) &&
-        isStr(d.get('preferred_arrival_time', ''), 5) &&
-        isStr(d.get('notes', ''), 1000) &&
-        d.get('submission_count', 0) is int;
-    }
-
-    match /carpool_users/{userId} {
-      // Your own profile always. Other people's profiles only if you are approved
-      // and they are approved (queries must filter access_status == 'approved').
-      // The admin sees everything.
-      allow get: if isAdmin() ||
-        (signedIn() && request.auth.uid == userId) ||
-        (isApproved() && resource.data.access_status == 'approved');
-      allow list: if isAdmin() ||
-        (isApproved() && resource.data.access_status == 'approved');
-
-      allow delete: if isAdmin();
-
-      // Create your own profile: never admin, always starts 'pending', email must
-      // be the signed-in account's email, no admin-owned fields.
-      allow create: if isAdmin() || (
-        signedIn() && request.auth.uid == userId &&
-        validProfile(request.resource.data, userId) &&
-        request.resource.data.get('is_admin', false) == false &&
-        request.resource.data.get('access_status', 'pending') == 'pending' &&
-        request.resource.data.get('email', '') == request.auth.token.get('email', '') &&
-        request.resource.data.get('submission_count', 0) <= 1 &&
-        !request.resource.data.keys().hasAny(
-          ['rejection_reason', 'rejection_reasons', 'rejection_action'])
-      );
-
-      // Edit your own profile: id/email/admin-owned fields are frozen. Status can
-      // only stay the same or go back to 'pending' (a resubmission); a rejected
-      // user may resubmit only if the admin chose "fix" and they have attempts
-      // left (< 3). submission_count can only stay the same or go up by one.
-      allow update: if isAdmin() || (
-        signedIn() && request.auth.uid == userId &&
-        validProfile(request.resource.data, userId) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(
-          ['id', 'email', 'is_admin', 'rejection_reason', 'rejection_reasons',
-           'rejection_action']) &&
-        (
-          request.resource.data.get('access_status', null) ==
-            resource.data.get('access_status', null) ||
-          (request.resource.data.get('access_status', null) == 'pending' && (
-            resource.data.get('access_status', 'pending') != 'rejected' ||
-            (resource.data.get('rejection_action', 'fix') == 'fix' &&
-             resource.data.get('submission_count', 0) < 3)
-          ))
-        ) &&
-        (request.resource.data.get('submission_count', 0) ==
-           resource.data.get('submission_count', 0) ||
-         request.resource.data.get('submission_count', 0) ==
-           resource.data.get('submission_count', 0) + 1)
-      );
-    }
-
-    // ---- Carpools: written only by the admin and by the acceptRideRequest Cloud
-    // Function. Approved users can read them (roster "matched" badges).
-    match /carpools/{poolId} {
-      allow read: if isAdmin() || isApproved();
-      allow write: if isAdmin();
-    }
-
-    // ---- Ride requests between approved users.
-    match /ride_requests/{requestId} {
-      // Queries must filter on sender_id == uid or receiver_id == uid.
-      allow read: if isAdmin() || (signedIn() && (
-        resource.data.sender_id == request.auth.uid ||
-        resource.data.receiver_id == request.auth.uid));
-
-      allow create: if isApproved() &&
-        request.resource.data.keys().hasOnly(
-          ['sender_id', 'receiver_id', 'type', 'status', 'notes', 'created_at']) &&
-        request.resource.data.sender_id == request.auth.uid &&
-        isStr(request.resource.data.receiver_id, 128) &&
-        request.resource.data.receiver_id != request.auth.uid &&
-        request.resource.data.type in ['pickup_request', 'drive_offer'] &&
-        request.resource.data.status == 'pending' &&
-        isStr(request.resource.data.get('notes', ''), 500) &&
-        request.resource.data.created_at == request.time;
-
-      // Accepting goes through the acceptRideRequest Cloud Function. Either side
-      // may withdraw / dismiss a request by deleting it.
-      allow update: if isAdmin();
-      allow delete: if isAdmin() || (signedIn() && (
-        resource.data.sender_id == request.auth.uid ||
-        resource.data.receiver_id == request.auth.uid));
-    }
-
-    // ---- Audit log: append-only. Users can only log as themselves, with a
-    // server timestamp. Only the admin can read. Nobody can edit or delete.
-    match /system_logs/{logId} {
-      allow create: if signedIn() &&
-        request.resource.data.keys().hasOnly(
-          ['user_id', 'user_name', 'action', 'details', 'type', 'created_at']) &&
-        request.resource.data.user_id == request.auth.uid &&
-        isStr(request.resource.data.user_name, 200) &&
-        isStr(request.resource.data.action, 64) &&
-        isStr(request.resource.data.details, 1000) &&
-        request.resource.data.type in ['info', 'warning', 'success', 'error'] &&
-        request.resource.data.created_at == request.time;
-      allow read: if isAdmin();
-      allow update, delete: if false;
-    }
+    // ---- Carpool (CLOSED Dec 2026) -----------------------------------------
+    // The IBM intern carpool tool is closed. Its data stays for the admin only;
+    // nobody else can read or write it. The previous per-collection rules are in
+    // git history (commit e049d8e) if it ever reopens.
+    match /carpool_users/{doc=**} { allow read, write: if isAdmin(); }
+    match /carpools/{doc=**}      { allow read, write: if isAdmin(); }
+    match /ride_requests/{doc=**} { allow read, write: if isAdmin(); }
+    match /system_logs/{doc=**}   { allow read: if isAdmin(); allow write: if false; }
 
     // Everything else is closed.
   }
