@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
+import { AlertTriangle, ArrowLeft } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { Lock, AlertCircle, ArrowLeft } from 'lucide-react';
-import GlowWrapper from '../components/GlowWrapper';
+import { StarIcon } from './admin/ui';
+import { input, labelText, btnPrimary, btnSecondary, btnLink } from './admin/styles';
 
 const Login = () => {
   const { loginWithGoogle, loginWithEmail, logout, user, isSiteAdmin, loading, authError, clearError } = useAuth();
@@ -41,93 +42,55 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-bg relative overflow-hidden">
-      <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-pink/10 blur-[100px] rounded-full opacity-50"></div>
-      </div>
+    <div className="min-h-screen bg-night text-ink font-grotesk antialiased flex items-center justify-center px-5 py-10">
+      <main className="w-full max-w-[400px]">
+        <StarIcon className="w-8 h-8 text-ink mb-6" />
+        <h1 className="text-[34px] font-medium leading-tight tracking-[-0.035em]">Site admin</h1>
+        <p className="mt-2 text-[16px] text-soft">Sign in to edit the site.</p>
 
-      <div className="w-full max-w-md p-8 relative z-10">
-        <GlowWrapper className="bg-dark-gray/50 border border-white/10 rounded-none p-8 backdrop-blur-xl text-center">
-          <div className="mx-auto w-16 h-16 bg-pink/10 rounded-full flex items-center justify-center mb-6 text-pink border border-pink/30">
-            <Lock className="w-8 h-8" />
+        {signedInNotAdmin && (
+          <div role="alert" className="mt-6 rounded-lg border border-[#C9A452] bg-panel px-4 py-3 text-[15px] leading-snug text-[#E9D29A]">
+            <p className="font-medium">Not an admin account</p>
+            <p className="mt-1">You're signed in as {user?.email || 'an unknown account'}, which can't edit this site.{user?.email && !user?.emailVerified ? ' (This email address is not verified.)' : ''}</p>
+            <button type="button" onClick={logout} className={`${btnLink} min-h-0 mt-1 text-[#E9D29A]`}>Sign out</button>
           </div>
-          
-          <h1 className="text-3xl font-bold text-white mb-2">Admin Access</h1>
-          <p className="text-text-gray mb-8 text-sm uppercase tracking-widest font-bold">Internal Use Only</p>
-          
-          {signedInNotAdmin && (
-            <div className="mb-6 p-4 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-yellow-500 text-xs text-left">
-              <p className="font-bold mb-1">Not an admin account</p>
-              <p>You're signed in as {user?.email || 'an unknown account'}, which can't edit this site.{user?.email && !user?.emailVerified ? ' (This email address is not verified.)' : ''}</p>
-              <button type="button" onClick={logout} className="underline mt-2">Sign out</button>
-            </div>
-          )}
+        )}
 
-          {authError && (
-            <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-lg flex items-center gap-3 text-red-400 text-sm text-left">
-              <AlertCircle className="w-5 h-5 flex-shrink-0" />
-              <p>{authError}</p>
-            </div>
-          )}
+        {authError && (
+          <div role="alert" className="mt-6 flex items-start gap-3 rounded-lg border border-[#D07070] bg-panel px-4 py-3 text-[15px] leading-snug text-[#F0B4B4]">
+            <AlertTriangle className="w-5 h-5 shrink-0 mt-px" aria-hidden="true" />
+            <p>{authError}</p>
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={handleGoogle}
-            disabled={isSubmitting}
-            className="w-full py-3 px-4 bg-white text-black font-bold hover:bg-pink hover:text-white transition-all disabled:opacity-30"
-          >
-            Sign in with Google
+        <button type="button" onClick={handleGoogle} disabled={isSubmitting} className={`${btnPrimary} w-full mt-8`}>
+          Sign in with Google
+        </button>
+
+        <div className="flex items-center gap-3 my-6 text-[14px] text-muted">
+          <div className="flex-1 h-px bg-line" /> or <div className="flex-1 h-px bg-line" />
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <label className="block space-y-1.5">
+            <span className={labelText}>Email</span>
+            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={input}
+              placeholder="you@example.com" autoComplete="email" required />
+          </label>
+          <label className="block space-y-1.5">
+            <span className={labelText}>Password</span>
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className={input}
+              autoComplete="current-password" required />
+          </label>
+          <button type="submit" disabled={isSubmitting} className={`${btnSecondary} w-full`}>
+            {isSubmitting ? 'Signing in…' : 'Sign in with email'}
           </button>
+        </form>
 
-          <div className="flex items-center gap-3 my-6 text-text-gray text-[10px] font-bold uppercase">
-            <div className="flex-1 h-px bg-white/10" /> or <div className="flex-1 h-px bg-white/10" />
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1 text-left">
-              <label className="text-[10px] font-bold text-text-gray uppercase px-1">Email</label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full bg-black/50 border border-white/10 rounded-none p-3 text-white focus:border-pink outline-none transition-colors"
-                placeholder="you@example.com"
-                autoComplete="email"
-                required
-              />
-            </div>
-
-            <div className="space-y-1 text-left">
-              <label className="text-[10px] font-bold text-text-gray uppercase px-1">Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-black/50 border border-white/10 rounded-none p-3 text-white focus:border-pink outline-none transition-colors"
-                placeholder="••••••••"
-                autoComplete="current-password"
-                required
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full py-3 px-4 bg-white text-black font-bold hover:bg-pink hover:text-white transition-all disabled:opacity-30 mt-4"
-            >
-              {isSubmitting ? 'Verifying...' : 'Sign in with email'}
-            </button>
-
-            <Link
-              to="/"
-              onClick={clearError}
-              className="w-full py-3 px-4 bg-white/5 text-white font-bold hover:bg-white/10 transition-colors flex items-center justify-center gap-2 mt-2"
-            >
-              <ArrowLeft className="w-4 h-4" /> Back to Main Website
-            </Link>
-          </form>
-        </GlowWrapper>
-      </div>
+        <Link to="/" onClick={clearError} className={`${btnLink} mt-8 text-soft`}>
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to the site
+        </Link>
+      </main>
     </div>
   );
 };

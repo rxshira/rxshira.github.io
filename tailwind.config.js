@@ -26,7 +26,6 @@ export default {
       },
       fontFamily: {
         'grotesk': ['"Schibsted Grotesk"', 'system-ui', 'sans-serif'],
-        'megisha': ['Megisha', 'cursive'],
         'display': ['"Space Grotesk"', 'sans-serif'],
         'body': ['"Space Grotesk"', 'sans-serif'],
         'sans': ['"Schibsted Grotesk"', 'system-ui', 'sans-serif'],

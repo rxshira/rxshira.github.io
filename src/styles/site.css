@@ -1,0 +1,70 @@
+/*
+ * Public pages (Resume and About), ported from the "constellations" design
+ * (index.html and about.html). Rules shared by both pages are scoped under .site;
+ * page-specific ones under .pg-resume / .pg-about. Values are the design's own.
+ */
+
+/* ---------------------------------------------------------------- shared */
+.site a{color:#F1F1EE;text-decoration:underline;text-decoration-color:#7B7F8D;text-underline-offset:0.2em}.site a:hover{text-decoration-color:#F1F1EE}
+.site a:focus-visible,.site button:focus-visible{outline:2px solid #F1F1EE;outline-offset:3px;border-radius:2px}
+.site .shell{height:100vh;min-height:560px;display:flex;flex-direction:column;gap:clamp(14px,3.4vh,34px);padding:clamp(16px,3.4vh,32px) clamp(20px,5vw,64px) clamp(12px,2.6vh,26px);--row:clamp(41px,6.35vh,64px);--big:clamp(20px,2.85vh,27px);--small:clamp(17px,2.2vh,20px)}
+.site .body-row{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.9fr) minmax(0,1.35fr);gap:0 clamp(28px,3.4vw,56px)}
+.site .t{transition:color .2s}.site .m{opacity:0;transform:translateY(-3px);transition:opacity .2s,transform .2s}
+.site .entry:hover .m,.site .entry:focus-visible .m,.site .entry.on .m{opacity:1;transform:none}
+.site .star{flex:0 0 auto;width:20px;height:20px;color:#8B8F9C;transition:transform .7s cubic-bezier(.34,1.35,.5,1),color .25s}
+.site .entry.on .star{color:#F1F1EE}.site .entry:hover .star{color:#FFFFFF;transform:scale(1.35)}.site .entry[aria-expanded=true] .star{color:#FFFFFF;transform:rotate(135deg) scale(1.2)}
+.site .x .star{width:36px;height:36px;color:#F1F1EE;transform:rotate(45deg);animation:site-spin .8s cubic-bezier(.34,1.35,.5,1)}.site .x:hover .star{transform:rotate(135deg) scale(1.1)}
+@keyframes site-spin{from{transform:rotate(-135deg) scale(.4);opacity:0}}
+.site .face img{transition:box-shadow .25s}.site .face:hover img{box-shadow:0 0 0 3px #0C0D11,0 0 0 5px #F1F1EE}
+.site .thin{scrollbar-width:thin;scrollbar-color:#5B5F6D transparent}
+@keyframes site-arrive{from{opacity:0}}
+.site .arrive{animation:site-arrive .3s ease-out}
+@media (hover:none){.site .m{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.site .arrive,.site .x .star{animation:none!important}.site .star,.site .m{transition:none!important}}
+.site a[aria-current]{font-weight:600;text-decoration:none}
+.site .player{display:block;width:100%;height:352px;border:0;border-radius:12px;background:#2A2D38}
+/* The design's box is min(352px,40vh) tall, but Spotify only lays out at 352px (full) or 152px (compact). */
+@media (max-height:879px){.site .player{height:152px}}
+
+/* ---------------------------------------------------------------- Resume (index.html) */
+.pg-resume .detail{--top:clamp(96px,17vh,150px)}
+@media (max-width:1199px){.pg-resume nav{font-size:16px!important;column-gap:16px!important}.pg-resume .shell{height:auto;--row:52px;--big:22px;--small:19px;gap:28px}.pg-resume .body-row{grid-template-columns:minmax(0,1fr);gap:28px}.pg-resume .sky{order:-1;height:280px}.pg-resume .sky.open{position:fixed!important;inset:0;height:auto;z-index:9;background:#0C0D11}.pg-resume .sky.open .detail{padding:20px}}
+.pg-resume .bal{grid-template-columns:minmax(0,1.98fr) minmax(0,1fr)!important;gap:0 clamp(36px,4vw,72px)!important;padding-top:clamp(2px,2vh,22px)}
+.pg-resume .groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,5vh,56px) clamp(22px,2.2vw,44px);align-content:start}
+.pg-resume .group{border-top:1px solid #3F424E;padding-top:clamp(9px,1.7vh,16px)}
+.pg-resume .group h2{margin:0 0 clamp(6px,1.5vh,14px);font-size:clamp(22px,3.1vh,28px);font-weight:600;line-height:1.15;letter-spacing:-.025em;color:#FFFFFF}
+.pg-resume .group .entry{min-height:clamp(40px,6.1vh,58px);gap:10px!important;color:#C3C5CD!important}
+.pg-resume .group .t{font-size:clamp(17px,2.15vh,20px)}.pg-resume .group .m{font-size:14.5px!important;white-space:nowrap}
+.pg-resume .group .star{width:17px;height:17px;margin-top:2px}
+.pg-resume .group .entry:hover,.pg-resume .group .entry.on{color:#FFFFFF!important}
+.pg-resume .seeall{color:#F1F1EE!important}
+.pg-resume .every{display:flex;flex-direction:column;min-height:0;gap:10px}
+.pg-resume .bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 28px;border-bottom:1px solid #3F424E;padding-bottom:16px}
+.pg-resume .find{flex:0 1 330px;display:flex;align-items:center;gap:10px;box-sizing:border-box;height:46px;padding:0 14px;border:1px solid #7B7F8D;border-radius:8px;background:#14161C}
+.pg-resume .find:focus-within{border-color:#F1F1EE;box-shadow:0 0 0 1px #F1F1EE}
+.pg-resume .find input{flex:1 1 auto;min-width:0;height:100%;border:0;outline:0;background:none;font:inherit;font-size:17px;color:#F1F1EE}.pg-resume .find input::placeholder{color:#AEB0B8;opacity:1}
+.pg-resume .rows{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 28px;padding:6px 8px 0 4px;align-content:start}
+.pg-resume .rows .entry{min-height:clamp(52px,7.4vh,68px);color:#C3C5CD!important}.pg-resume .rows .entry:hover,.pg-resume .rows .entry.on{color:#FFFFFF!important}
+.pg-resume .rows .t{font-size:clamp(18px,2.4vh,21px)}.pg-resume .rows .m{opacity:1;transform:none}
+@media (min-width:1200px){
+.pg-resume .folded{grid-template-columns:minmax(0,.84fr) minmax(0,1fr)!important}
+.pg-resume .folded .groups{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:clamp(10px,2.6vh,30px)}
+.pg-resume .folded .groups .entry{min-height:clamp(31px,4.55vh,46px)}.pg-resume .folded .groups .m{display:none!important}
+.pg-resume .folded .thin p{max-width:64ch}.pg-resume .folded .body{font-size:17px!important;line-height:1.5!important}
+}
+@media (max-width:1199px){.pg-resume .bal{grid-template-columns:minmax(0,1fr)!important;gap:28px!important}.pg-resume .groups{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.pg-resume .group .entry{min-height:48px}.pg-resume .bal .sky{order:-1}.pg-resume .bal .sky:not(.open){height:210px}.pg-resume .find{flex:1 1 260px}.pg-resume .shell{gap:16px!important}.pg-resume .groups{row-gap:26px!important}}
+@media (max-width:640px){.pg-resume .rows{grid-template-columns:minmax(0,1fr)!important}}
+
+/* ---------------------------------------------------------------- About (about.html) */
+.pg-about .detail{--top:clamp(104px,20vh,164px)}
+@media (max-width:1080px){.pg-about nav{font-size:16px!important;column-gap:16px!important}.pg-about .shell{height:auto;--row:52px;--big:22px;--small:19px;gap:28px}.pg-about .body-row{grid-template-columns:minmax(0,1fr);gap:28px}.pg-about .sky{order:-1;height:280px}.pg-about .sky.open{position:fixed!important;inset:0;height:auto;z-index:9;background:#0C0D11}.pg-about .sky.open .detail{padding:20px}}
+.pg-about .shell{--tp:clamp(50px,7.6vh,74px);--th:clamp(24px,3.6vh,32px);--big:clamp(18px,2.4vh,22px)}
+.pg-about .three{grid-template-columns:auto minmax(0,1fr) minmax(0,1.3fr)!important;gap:0 clamp(40px,6vw,104px)!important;padding-top:clamp(4px,2.4vh,26px)}
+.pg-about .about{grid-template-columns:minmax(0,.95fr) minmax(0,.8fr) minmax(0,1.25fr)!important;gap:0 clamp(32px,4.4vw,72px)!important}
+.pg-about .bio,.pg-about .picks{border-top:1px solid #3F424E;padding-top:clamp(9px,1.7vh,16px)}.pg-about .about .picks .entry{padding-top:0!important;color:#C3C5CD!important}.pg-about .about .picks .entry:hover,.pg-about .about .picks .entry.on{color:#FFFFFF!important}
+.pg-about .picks .entry{min-height:var(--tp);padding-top:calc(var(--th)*.86 - var(--big)*.84)!important}
+.pg-about .picks .t{font-size:var(--big)}.pg-about .picks .star{margin-top:calc((var(--big)*1.2 - 20px)/2)}.pg-about .picks .m{font-size:16px!important;margin-top:2px}
+@media (max-width:1080px){.pg-about .shell{--tp:56px;--th:32px;--big:22px}.pg-about .three{grid-template-columns:minmax(0,1fr)!important;gap:24px!important}.pg-about .about{grid-template-columns:minmax(0,1fr)!important}.pg-about .picks .entry{padding-top:0!important}.pg-about .three .sky{order:0}}
+
+/* last, so it beats the pages' own 1199px/1080px nav rule (as in the design) */
+@media (max-width:480px){.site .shell nav{font-size:15px!important;column-gap:12px!important}}

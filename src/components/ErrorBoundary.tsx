@@ -34,16 +34,16 @@ class ErrorBoundary extends Component<Props, State> {
     if (!error) return this.props.children;
     if (this.props.fallback) return this.props.fallback;
     return (
-      <div className="min-h-[50vh] flex flex-col items-center justify-center gap-4 p-10 text-center text-white">
-        <h1 className="text-2xl font-bold text-pink">Something went wrong.</h1>
-        <p className="text-text-gray max-w-md">
+      <div className="min-h-[50vh] flex flex-col items-center justify-center gap-4 p-10 text-center text-ink font-grotesk">
+        <h1 className="text-2xl font-semibold text-ink">Something went wrong.</h1>
+        <p className="text-muted max-w-md">
           {isChunkError(error)
             ? 'The site was updated since this page was opened. Reload to get the latest version.'
             : 'This part of the page failed to load. Reloading usually fixes it.'}
         </p>
         <button
           onClick={() => window.location.reload()}
-          className="bg-pink text-white px-6 py-2 font-bold hover:opacity-90"
+          className="bg-ink text-night px-6 py-2 font-semibold rounded hover:opacity-90"
         >
           Reload
         </button>

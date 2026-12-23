@@ -1,0 +1,103 @@
+import type { CSSProperties, FocusEvent, PointerEvent as RPointerEvent } from 'react';
+import { Link } from 'react-router-dom';
+import { useData } from '../context/DataContext';
+import { DEFAULT_TAGLINE, type Entry } from '../lib/entries';
+import { safeHref, safeImageSrc, safeMailto } from '../lib/safeUrl';
+import { S } from './util';
+
+export const StarIcon = () => (
+  <svg className="star" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M12 0L13.5 12L12 24L10.5 12ZM0 12L12 10.5L24 12L12 13.5Z" />
+    <circle cx="12" cy="12" r="2.5" />
+  </svg>
+);
+
+interface EntryButtonProps {
+  entry: Entry;
+  on: boolean;
+  open: boolean;
+  onPeek: (e: RPointerEvent | FocusEvent) => void;
+  onExpand: () => void;
+}
+
+/** A star-marked row: hover/focus peeks at its constellation, click opens its detail. */
+export const EntryButton = ({ entry, on, open, onPeek, onExpand }: EntryButtonProps) => (
+  <button type="button" className={on ? 'entry on' : 'entry'} data-entry={entry.key} onPointerMove={onPeek} onFocus={onPeek}
+    onClick={onExpand} aria-expanded={open} style={S.entry}>
+    <StarIcon />
+    <span style={{ minWidth: 0 }}>
+      <span className="t" style={S.t}>{entry.title}</span>
+      {entry.meta && <span className="m" style={S.m}>{entry.meta}</span>}
+    </span>
+  </button>
+);
+
+/** Close button: the star, turned into an x. */
+export const CloseX = ({ onClick, dataClose }: { onClick: () => void; dataClose?: boolean }) => (
+  <button type="button" className="x" data-close={dataClose ? '1' : undefined} onClick={onClick} aria-label="Close" style={S.x}>
+    <StarIcon />
+  </button>
+);
+
+/** Portrait, name, tagline and the page/contact nav, shared by both pages. */
+export const SiteHeader = ({ current }: { current: 'resume' | 'about' }) => {
+  const { settings } = useData();
+  const name = settings.name?.trim() || 'Shira Rubin';
+  const tagline = settings.tagline?.trim() || DEFAULT_TAGLINE;
+  const portrait = safeImageSrc(settings.heroImage) || '/images/portrait.jpg';
+  const email = safeMailto(settings.emails?.[0]);
+  const linkedin = safeHref(settings.linkedin);
+  const github = safeHref(settings.github) || 'https://github.com/rxshira';
+  const x = safeHref(settings.xcom);
+  const navA: CSSProperties = { padding: '9px 0' };
+  return (
+    <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px 24px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+        <Link className="face" to="/about" aria-label="About me" style={{ flex: '0 0 auto', display: 'block', lineHeight: 0, borderRadius: '50%' }}>
+          <img src={portrait} alt={name} style={{ width: 'clamp(68px, 11vh, 92px)', height: 'clamp(68px, 11vh, 92px)', borderRadius: '50%', objectFit: 'cover' }} />
+        </Link>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 'clamp(32px, 5vh, 42px)', fontWeight: 500, lineHeight: 1.05, letterSpacing: '-0.035em' }}>{name}</h1>
+          <p style={{ margin: '6px 0 0', fontSize: 16, lineHeight: 1.35, color: '#C3C5CD' }}>{tagline}</p>
+        </div>
+      </div>
+      <nav aria-label="Pages and contact" style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', fontSize: 17 }}>
+        <Link to="/" aria-current={current === 'resume' ? 'page' : undefined} style={navA}>Resume</Link>
+        <Link to="/about" aria-current={current === 'about' ? 'page' : undefined} style={navA}>About me</Link>
+        {email && <a href={email} style={navA}>Email</a>}
+        {linkedin && <a href={linkedin} style={navA}>LinkedIn</a>}
+        <a href={github} style={navA}>GitHub</a>
+        {x && <a href={x} style={navA}>X</a>}
+      </nav>
+    </header>
+  );
+};
+
+/** The opened entry: heading, org, body, facts, tags, link, and (About) the Spotify player. */
+export const EntryDetail = ({ cur, tags, newTab }: { cur: Entry; tags: boolean; newTab: boolean }) => (
+  <div className="thin" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto' }}>
+    <h2 style={{ ...S.h2big, textWrap: 'balance' } as CSSProperties}>{cur.full}</h2>
+    {cur.org && <p style={{ margin: '6px 0 0', fontSize: 17, color: '#AEB0B8' }}>{cur.org}</p>}
+    {cur.body && <p className="body" style={{ margin: '14px 0 0', fontSize: 16, lineHeight: 1.48 }}>{cur.body}</p>}
+    {cur.facts.length > 0 && (
+      <dl style={{ margin: '16px 0 0', display: 'flex', flexWrap: 'wrap', gap: '10px 32px' }}>
+        {cur.facts.map((f, i) => (
+          <div key={i}>
+            <dt style={{ color: '#AEB0B8', fontSize: 16 }}>{f.k}</dt>
+            <dd style={{ margin: 0, fontSize: 23, fontWeight: 500, letterSpacing: '-0.01em' }}>{f.v}</dd>
+          </div>
+        ))}
+      </dl>
+    )}
+    {cur.player && (
+      <iframe className="player" src={cur.player} title={`${cur.full} player`} loading="lazy"
+        allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" style={{ marginTop: cur.body || cur.facts.length ? 16 : 14 }} />
+    )}
+    {tags && cur.tags && <p style={{ margin: '12px 0 0', fontSize: 15, lineHeight: 1.4, color: '#AEB0B8' }}>{cur.tags}</p>}
+    {cur.url && (
+      <p style={{ margin: '6px 0 0', fontSize: 17 }}>
+        <a href={cur.url} target={newTab ? '_blank' : undefined} rel={newTab ? 'noopener noreferrer' : undefined} style={{ display: 'inline-block', padding: '8px 0' }}>{cur.link}</a>
+      </p>
+    )}
+  </div>
+);
