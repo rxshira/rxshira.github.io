@@ -16,6 +16,8 @@ export interface SiteSettings {
   aboutLinks?: { label: string; url: string; meta?: string; body?: string; sky?: string; linkLabel?: string }[];
   /** One-line tagline under the name in the redesign header. */
   tagline?: string;
+  /** GitHub profile URL for the header nav. */
+  github?: string;
   musicCaption?: string;
 }
 
