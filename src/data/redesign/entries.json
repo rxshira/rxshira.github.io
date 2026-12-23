@@ -1,0 +1,334 @@
+[
+  {
+    "topic": "Experience",
+    "entries": [
+      {
+        "title": "SWE Intern, IBM",
+        "meta": "Testing infra for AI agents",
+        "sky": "orchestrator",
+        "full": "Software Engineering Intern",
+        "org": "IBM, Silicon Valley Lab",
+        "body": "Automated QA testing infrastructure for AI agent orchestration, on watsonx Orchestrate.",
+        "tags": "Agent Orchestration, Playwright, Testing Infra",
+        "facts": [],
+        "link": "Visit website",
+        "url": "https://www.ibm.com/products/watsonx-orchestrate"
+      },
+      {
+        "title": "Research Intern, LIGO",
+        "meta": "Efficiency from ~30% to ~90%",
+        "sky": "interferometer",
+        "full": "Laser Mode Matching Simulation",
+        "org": "Research Intern, LIGO, Caltech",
+        "body": "Developed a Python simulation tool for the Laser Interferometer Gravitational-Wave Observatory (Nobel Prize in Physics, 2017) to optimize mode matching, maximizing laser power transfer.",
+        "tags": "Python, Optics, Laser Physics",
+        "facts": [
+          {
+            "k": "Before",
+            "v": "~30%"
+          },
+          {
+            "k": "After",
+            "v": "~90%"
+          },
+          {
+            "k": "Tested on",
+            "v": "40m prototype"
+          }
+        ],
+        "link": "",
+        "url": ""
+      }
+    ]
+  },
+  {
+    "topic": "Research",
+    "entries": [
+      {
+        "title": "Argus-3 Satellite",
+        "meta": "CubeSat flight software in Rust",
+        "sky": "cubesat",
+        "full": "Argus-3 Satellite",
+        "org": "Robotics Exploration Lab / Abstract Group",
+        "body": "Flight software for a CubeSat, written in Rust.",
+        "tags": "Rust, Embassy async HAL, Embedded systems, CubeSat flight hardware",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "Mechanizing AVL Trees",
+        "meta": "Formal verification in Decalf",
+        "sky": "avl-tree",
+        "full": "Mechanizing AVL Trees",
+        "org": "Research in Decalf",
+        "body": "Mechanizing AVL trees in Decalf.",
+        "tags": "Type Theory, Formal Verification, AVL Trees",
+        "facts": [],
+        "link": "",
+        "url": ""
+      }
+    ]
+  },
+  {
+    "topic": "Projects",
+    "entries": [
+      {
+        "title": "Intern Carpool Matcher",
+        "meta": "Route-aware rides for IBM interns",
+        "sky": "carpool",
+        "full": "IBM Intern Carpool Matcher",
+        "org": "Solo full-stack build",
+        "body": "A full-stack carpool platform for IBM interns and new grads commuting to the San Jose campus. A route-aware algorithm pairs drivers with riders whose pickups add minimal detour, respecting each person's detour tolerance and seat count, using traffic-aware Google Directions routing plus a proximity pre-filter to cut API cost. Built around a real-time map dashboard with bidirectional map/roster sync, an offer-letter verification workflow with admin approvals and a 3-strike lockout, auto-forming carpools from ride requests, and secure email notifications via an authenticated Firebase Cloud Function.",
+        "tags": "React, TypeScript, Firebase, Google Maps API, Firestore, Cloud Functions",
+        "facts": [],
+        "link": "Visit website",
+        "url": "https://rxshira.github.io/carpool"
+      },
+      {
+        "title": "SpecML",
+        "meta": "Verified pipeline for NASA data",
+        "sky": "spectrum",
+        "full": "SpecML",
+        "org": "With Prof. Robert Harper",
+        "body": "A provably-correct OCaml pipeline for mapping planetary surface chemical compositions from NASA Cassini's VIMS hyperspectral imagery. Uses type-theoretic abstractions and the Rocq (Coq) proof assistant for formal verification.",
+        "tags": "OCaml, Seq, Rocq/Coq, Git",
+        "facts": [],
+        "link": "View on GitHub",
+        "url": "https://github.com/rxshira/SpecML"
+      },
+      {
+        "title": "Asteria 1",
+        "meta": "A rocket I built, flown to 1400 ft",
+        "sky": "rocket",
+        "full": "Asteria 1",
+        "org": "Level 1 high power rocket",
+        "body": "A high-power rocket reaching 1400ft altitude with custom avionics and recovery systems.",
+        "tags": "Rocketry, Electronics, Engineering",
+        "facts": [
+          {
+            "k": "Max altitude",
+            "v": "1400 ft"
+          },
+          {
+            "k": "Max velocity",
+            "v": "237 mph"
+          },
+          {
+            "k": "Max G forces",
+            "v": "11.3 Gs"
+          }
+        ],
+        "link": "Watch the launch",
+        "url": "https://www.youtube.com/watch?v=U4lhcouNYFA"
+      },
+      {
+        "title": "Robo-Grader",
+        "meta": "Grades robot paths from video",
+        "sky": "robot-path",
+        "full": "Robo-Grader",
+        "org": "Built with CMU Graphics",
+        "body": "I made a robot auto-grader that takes a video of a robot moving and compares it to an inputted \"correct\" path. It automates evaluation with fast, reproducible feedback.",
+        "tags": "Python, CMU Graphics, MoviePy, Pillow",
+        "facts": [],
+        "link": "View on GitHub",
+        "url": "https://github.com/rxshira/Robo-Grader"
+      },
+      {
+        "title": "[Robotics project]",
+        "meta": "[One-line headline]",
+        "sky": "robot",
+        "full": "[Robotics project]",
+        "org": "[Your role or team]",
+        "body": "[A few sentences about the project.]",
+        "tags": "Robotics",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "[Project 6]",
+        "meta": "[One-line headline]",
+        "sky": "chip",
+        "full": "[Project 6]",
+        "org": "[Your role or team]",
+        "body": "[A few sentences about the project.]",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "[Project 7]",
+        "meta": "[One-line headline]",
+        "sky": "neural-net",
+        "full": "[Project 7]",
+        "org": "[Your role or team]",
+        "body": "[A few sentences about the project.]",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "[Project 8]",
+        "meta": "[One-line headline]",
+        "sky": "terminal",
+        "full": "[Project 8]",
+        "org": "[Your role or team]",
+        "body": "[A few sentences about the project.]",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "[Project 9]",
+        "meta": "[One-line headline]",
+        "sky": "database",
+        "full": "[Project 9]",
+        "org": "[Your role or team]",
+        "body": "[A few sentences about the project.]",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "[Project 10]",
+        "meta": "[One-line headline]",
+        "sky": "lock",
+        "full": "[Project 10]",
+        "org": "[Your role or team]",
+        "body": "[A few sentences about the project.]",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      }
+    ]
+  },
+  {
+    "topic": "Teaching",
+    "entries": [
+      {
+        "title": "Functional Programming",
+        "meta": "Teaching Assistant, 15-150",
+        "sky": "lambda",
+        "full": "Principles of Functional Programming",
+        "org": "Teaching Assistant, CMU School of Computer Science (15-150)",
+        "body": "May 2025 to August 2025, and January 2026 to present.",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "Hype for Types",
+        "meta": "Instructor, 98-317",
+        "sky": "turnstile",
+        "full": "Hype for Types",
+        "org": "Instructor, CMU Student College (98-317)",
+        "body": "January 2026 to present.",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      }
+    ]
+  },
+  {
+    "topic": "Honors",
+    "entries": [
+      {
+        "title": "BC Achievement",
+        "meta": "Scholarship, 2025",
+        "sky": "star",
+        "full": "BC Achievement Scholarship",
+        "org": "January 2025",
+        "body": "Awarded January 2025.",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "Space Apps Art and Tech",
+        "meta": "NASA award, 2022",
+        "sky": "planet",
+        "full": "NASA Space Apps 2022",
+        "org": "Art and Technology Award",
+        "body": "NASA Space Apps 2022: Art and Technology Award.",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "Space Apps Global",
+        "meta": "NASA nominee, 2022",
+        "sky": "trophy",
+        "full": "NASA Space Apps 2022",
+        "org": "Global Judging Nominee",
+        "body": "NASA Space Apps 2022: Global Judging Nominee.",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      }
+    ]
+  },
+  {
+    "topic": "Leadership",
+    "entries": [
+      {
+        "title": "The Lovelace Foundation",
+        "meta": "Co-Founder, Exec. Director",
+        "sky": "punch-card",
+        "full": "The Lovelace Foundation",
+        "org": "Co-Founder and Executive Director",
+        "body": "2023 to present.",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "Gates Foundation",
+        "meta": "Youth Ambassador",
+        "sky": "globe",
+        "full": "Bill and Melinda Gates Foundation",
+        "org": "Youth Ambassador",
+        "body": "September 2022 to July 2024.",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "UBC Geering Up",
+        "meta": "Junior Instructor",
+        "sky": "bridge",
+        "full": "UBC Geering Up Engineering Outreach",
+        "org": "Junior Instructor",
+        "body": "July to August 2023.",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      },
+      {
+        "title": "Point Grey Youth Council",
+        "meta": "Youth Council Leader",
+        "sky": "speech",
+        "full": "Vancouver Point Grey Youth Council",
+        "org": "Youth Council Leader",
+        "body": "June 2021 to present.",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": ""
+      }
+    ]
+  }
+]

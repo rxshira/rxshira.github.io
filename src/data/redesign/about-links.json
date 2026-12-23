@@ -1,0 +1,59 @@
+[
+  {
+    "topic": "Links",
+    "entries": [
+      {
+        "sky": "bird",
+        "title": "My bird account",
+        "meta": "[@yourhandle]",
+        "full": "My bird account",
+        "org": "[@yourhandle]",
+        "body": "[A line about your birds and what you post.]",
+        "tags": "",
+        "facts": [],
+        "link": "Open my bird account",
+        "url": "#add-link",
+        "player": false
+      },
+      {
+        "sky": "film",
+        "title": "Letterboxd",
+        "meta": "[@yourusername]",
+        "full": "Letterboxd",
+        "org": "[@yourusername]",
+        "body": "[A line about what you watch, or your four favorites.]",
+        "tags": "",
+        "facts": [],
+        "link": "Open my Letterboxd",
+        "url": "#add-link",
+        "player": false
+      },
+      {
+        "sky": "music",
+        "title": "Spotify",
+        "meta": "My playlist, rock revival",
+        "full": "Spotify",
+        "org": "My playlist, rock revival",
+        "body": "",
+        "tags": "",
+        "facts": [],
+        "link": "",
+        "url": "",
+        "player": true
+      },
+      {
+        "sky": "heart",
+        "title": "[Anything else]",
+        "meta": "Add it from your backend",
+        "full": "[Anything else]",
+        "org": "Add it from your backend",
+        "body": "[Whatever you like: a club, a recipe, a photo.]",
+        "tags": "",
+        "facts": [],
+        "link": "[Your link]",
+        "url": "#add-link",
+        "player": false
+      }
+    ]
+  }
+]

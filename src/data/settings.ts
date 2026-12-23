@@ -12,7 +12,10 @@ export interface SiteSettings {
   heroImage?: string;
   aboutImage?: string;
   aboutMarkdown?: string;
-  aboutLinks?: { label: string; url: string }[];
+  /** About page links. meta/body/sky/linkLabel are redesign extras (see src/lib/entries.ts AboutLink). */
+  aboutLinks?: { label: string; url: string; meta?: string; body?: string; sky?: string; linkLabel?: string }[];
+  /** One-line tagline under the name in the redesign header. */
+  tagline?: string;
   musicCaption?: string;
 }
 
