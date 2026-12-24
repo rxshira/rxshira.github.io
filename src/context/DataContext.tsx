@@ -1,24 +1,27 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { projects as sampleItems, Project } from '../data/projects';
-import { courses as initialCourses, Course } from '../data/courses';
-import { awards as initialAwards, Award } from '../data/awards';
-import { volunteering as initialVolunteering, Volunteering } from '../data/volunteering';
-import { teaching as initialTeaching, Teaching } from '../data/teaching';
-import { settings as initialSettings, SiteSettings } from '../data/settings';
+import type { Project } from '../data/projects';
+import type { Course } from '../data/courses';
+import type { Award } from '../data/awards';
+import type { Volunteering } from '../data/volunteering';
+import type { Teaching } from '../data/teaching';
+import type { SiteSettings } from '../data/settings';
 import type { DocumentData } from 'firebase/firestore';
 import { hasFirebaseConfig as isConfigValid } from '../lib/firebaseConfig';
 import {
   SaveError, keyOf, moveByKey, sameContent, approxDocBytes, DOC_SAFE_BYTES,
-  normalizeList, dedupeByKey, fixProject, fixVolunteering, fixPlain, toSaveError, withTimeout,
+  normalizeList, dedupeByKey, fixProject, fixVolunteering, fixPlain, toSaveError,
 } from '../lib/siteContent';
 
 export type { Project, Course, Award, Volunteering, Teaching, SiteSettings };
 
-// Sample data is pre-sorted so all three sections are visible before the database
-// answers. A section hides itself automatically when it has no items.
-const initialWork = sampleItems.filter(p => ['ligo'].includes(p.id));
-const initialResearch = sampleItems.filter(p => ['avltrees', 'specml'].includes(p.id));
-const initialProjects = sampleItems.filter(p => ['robograder', 'asteria1'].includes(p.id));
+// No content lives in the code. Before the database answers, the page shows the last
+// content this browser received, else the snapshot of the database taken at build time
+// (scripts/snapshot-content.mjs; absent in a build without database access).
+const SNAPSHOT: DocumentData | null = (() => {
+  const mods = import.meta.glob<{ default: DocumentData }>('../data/snapshot.json', { eager: true });
+  const data = Object.values(mods)[0]?.default;
+  return data && typeof data === 'object' && Object.keys(data).length ? data : null;
+})();
 
 export type ListKey = 'projects' | 'work' | 'research';
 type StoredKey = ListKey | 'courses' | 'awards' | 'volunteering' | 'teaching' | 'settings';
@@ -36,6 +39,7 @@ export type SyncStatus = 'loading' | 'live' | 'offline' | 'local';
 const FIRST_LOAD_TIMEOUT_MS = 8000;
 const SAVE_TIMEOUT_MS = 25000;
 const RESUBSCRIBE_DELAYS_MS = [5000, 15000, 60000];
+const NUDGE_MIN_INTERVAL_MS = 10000;
 
 interface DataContextType {
   projects: Project[];
@@ -111,19 +115,16 @@ const hexToRgb = (hex: string) => {
 const fixSettings = (raw: unknown): SiteSettings => {
   const s = (raw && typeof raw === 'object' ? raw : {}) as Partial<SiteSettings>;
   return {
-    ...initialSettings,
     ...s,
-    emails: Array.isArray(s.emails) ? s.emails.filter(e => typeof e === 'string') : initialSettings.emails,
+    emails: Array.isArray(s.emails) ? s.emails.filter(e => typeof e === 'string') : [],
     aboutLinks: Array.isArray(s.aboutLinks) ? s.aboutLinks.filter(l => l && typeof l === 'object') : [],
-    colorHistory: Array.isArray(s.colorHistory) ? s.colorHistory : initialSettings.colorHistory,
-  };
+    colorHistory: Array.isArray(s.colorHistory) ? s.colorHistory : [],
+  } as SiteSettings;
 };
 
 // What a field holds when it has never been saved: matches what is displayed.
 const fallback: Record<StoredKey, unknown> = {
-  projects: initialProjects, work: [], research: [], courses: initialCourses,
-  awards: initialAwards, volunteering: initialVolunteering, teaching: initialTeaching,
-  settings: initialSettings,
+  projects: [], work: [], research: [], courses: [], awards: [], volunteering: [], teaching: [], settings: {},
 };
 
 type Cur = <T = unknown>(k: StoredKey) => T;
@@ -140,26 +141,19 @@ interface DerivedContent {
 }
 
 /** Turn stored data (or null = nothing loaded yet) into what the page renders. */
-const derive = (data: DocumentData | null): DerivedContent => {
-  if (!data) {
-    return {
-      projects: initialProjects, work: initialWork, research: initialResearch, courses: initialCourses,
-      awards: initialAwards, volunteering: initialVolunteering, teaching: initialTeaching, settings: initialSettings,
-    };
-  }
-  // Display-only fallbacks: nothing here is ever written back automatically.
-  const list = <T,>(k: StoredKey, fix: (x: Record<string, unknown>) => T, fb: T[]) =>
-    data[k] !== undefined ? normalizeList<T>(data[k], fix) : fb;
+const derive = (stored: DocumentData | null): DerivedContent => {
+  const data = stored ?? SNAPSHOT ?? {};
+  const list = <T,>(k: StoredKey, fix: (x: Record<string, unknown>) => T) =>
+    data[k] !== undefined ? normalizeList<T>(data[k], fix) : [];
   return {
-    projects: dedupeByKey(list<Project>('projects', fixProject, initialProjects)),
-    // Work/Research come only from the DB once loaded: never fall back to sample data.
-    work: dedupeByKey(list<Project>('work', fixProject, [])),
-    research: dedupeByKey(list<Project>('research', fixProject, [])),
-    courses: list<Course>('courses', fixPlain, initialCourses),
-    awards: list<Award>('awards', fixPlain, initialAwards),
-    volunteering: list<Volunteering>('volunteering', fixVolunteering, initialVolunteering),
-    teaching: list<Teaching>('teaching', fixPlain, initialTeaching),
-    settings: data.settings !== undefined ? fixSettings(data.settings) : initialSettings,
+    projects: dedupeByKey(list<Project>('projects', fixProject)),
+    work: dedupeByKey(list<Project>('work', fixProject)),
+    research: dedupeByKey(list<Project>('research', fixProject)),
+    courses: list<Course>('courses', fixPlain),
+    awards: list<Award>('awards', fixPlain),
+    volunteering: list<Volunteering>('volunteering', fixVolunteering),
+    teaching: list<Teaching>('teaching', fixPlain),
+    settings: fixSettings(data.settings),
   };
 };
 
@@ -175,9 +169,9 @@ const readCache = (): DocumentData | null => {
     return null;
   }
 };
-const writeCache = (data: DocumentData) => {
+const writeCache = (json: string) => {
   try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(data));
+    localStorage.setItem(CACHE_KEY, json);
   } catch {
     // Storage full or disabled: the cache is optional.
   }
@@ -192,15 +186,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [status, setStatus] = useState<SyncStatus>(isConfigValid ? 'loading' : 'local');
   const [docBytes, setDocBytes] = useState<number | null>(null);
 
-  // True only once the real content has arrived from the server. Saving is blocked
-  // until then, so cached or built-in content can never be written over real data.
+  // True only once real content has arrived from the server (listener or one-shot read).
+  // Saving is blocked until then, so nobody edits on top of cached or built-in content.
+  // (Saves themselves always re-read the server in a transaction; see `mutate`.)
   const loadedRef = useRef(false);
-
-  const apply = useCallback((data: DocumentData, fromServer: boolean) => {
-    setContent(derive(data));
-    setDocBytes(approxDocBytes(data));
-    if (fromServer) writeCache(data);
-  }, []);
 
   useEffect(() => {
     if (!isConfigValid) {
@@ -212,21 +201,57 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
     let disposed = false;
+    let client: FirestoreClient | null = null;
+    let connected = false;     // the listener's latest snapshot came from the server
+    let serverSnaps = 0;       // server snapshots so far (orders one-shot reads against them)
+    let lastJson: string | null = null;
+    let lastNudge = 0;
 
-    // Never leave visitors waiting: after a few seconds stop "loading" and keep
-    // showing the bundled content while the listener keeps trying.
+    const markStatus = (s: SyncStatus) => {
+      connected = s === 'live';
+      setStatus(s);
+      setLoading(false);
+    };
+
+    // Render `data` (skipping identical content, e.g. metadata-only snapshots) and,
+    // when it is server content, remember it for the next visit's first paint.
+    const show = (data: DocumentData, fromServer: boolean) => {
+      const json = JSON.stringify(data);
+      if (fromServer) loadedRef.current = true;
+      if (json === lastJson) return;
+      lastJson = json;
+      setContent(derive(data));
+      setDocBytes(approxDocBytes(data));
+      if (fromServer) writeCache(json);
+    };
+
+    // One-shot HTTPS read for when the streaming listener can't connect (networks that
+    // block or break Firestore's channel; see firestoreClient.fetchDocOnce). It shows the
+    // real content but status stays 'offline': it won't update in real time.
+    let readOnceTried = false;
+    const readOnce = () => {
+      if (disposed || connected || !navigator.onLine) return;
+      readOnceTried = true;
+      const seq = serverSnaps;
+      loadFirestore()
+        .then(fs => fs.fetchDocOnce('site/content'))
+        .then((data) => {
+          if (!disposed && !connected && seq === serverSnaps) show(data, true);
+        })
+        .catch(err => console.warn('Firestore one-shot read failed:', err));
+    };
+
+    // Never leave visitors waiting: after a few seconds stop "loading" and keep showing
+    // cached/bundled content while the listener keeps trying.
     const loadTimer = setTimeout(() => {
-      if (!loadedRef.current) {
-        console.warn('Firestore did not answer in time; showing built-in content.');
-        setStatus('offline');
-        setLoading(false);
-      }
+      if (connected || loadedRef.current) return;
+      console.warn('Firestore did not answer in time; showing cached/built-in content meanwhile.');
+      markStatus('offline');
     }, FIRST_LOAD_TIMEOUT_MS);
 
     // A listener that errored (or an SDK chunk that failed to load) is dead; retry with backoff.
     const retry = () => {
-      setStatus('offline');
-      setLoading(false);
+      markStatus('offline');
       unsub = null;
       const delay = RESUBSCRIBE_DELAYS_MS[Math.min(attempt, RESUBSCRIBE_DELAYS_MS.length - 1)];
       attempt += 1;
@@ -239,10 +264,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (disposed) return;
         if (!fs.isConfigValid) {
           // The SDK failed to initialise (see lib/firebase): stay on the shown content.
-          setStatus('offline');
-          setLoading(false);
+          markStatus('offline');
           return;
         }
+        client = fs;
         listen(fs);
       }, (err) => {
         console.error('Could not load the database client:', err);
@@ -251,19 +276,24 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     const listen = ({ db, doc, onSnapshot }: FirestoreClient) => {
-      unsub = onSnapshot(doc(db, 'site', 'content'), (snap) => {
+      // includeMetadataChanges: also report when the SDK loses / regains the server
+      // (fromCache flips) without the data changing, so `status` stays truthful.
+      unsub = onSnapshot(doc(db, 'site', 'content'), { includeMetadataChanges: true }, (snap) => {
         attempt = 0;
-        // An offline client reports "no document" from its empty cache. That says
-        // nothing about the real content, so keep what is on screen.
-        if (snap.metadata.fromCache && !snap.exists()) return;
-        apply(snap.exists() ? snap.data() : {}, !snap.metadata.fromCache);
         if (!snap.metadata.fromCache) {
-          loadedRef.current = true;
-          setStatus('live');
-        } else if (!loadedRef.current) {
-          setStatus('offline');
+          serverSnaps += 1;
+          show(snap.exists() ? snap.data() : {}, true);
+          markStatus('live');
+          return;
         }
-        setLoading(false);
+        // From the SDK's cache: it can't reach the server right now. Its (in-memory)
+        // cache only ever holds earlier server data of this page; "no document" from an
+        // empty cache says nothing about the real content, so keep what is on screen.
+        if (snap.exists() && !loadedRef.current) show(snap.data(), false);
+        markStatus('offline');
+        // The SDK has given up on its first connection attempt(s) (it does so after a
+        // failure, or ~10 s without an answer): fetch the real content once another way.
+        if (!loadedRef.current && !readOnceTried) readOnce();
       }, (err) => {
         console.error('Firestore sync error:', err);
         retry();
@@ -271,13 +301,36 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
     subscribe();
 
+    // After sleep / a long hidden tab, the SDK may be waiting out a long reconnect backoff
+    // (up to a minute). When the page is looked at again and we're not live, reconnect now.
+    // (Browser "online" events are already handled by the SDK itself.)
+    const nudge = () => {
+      if (disposed || connected || document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastNudge < NUDGE_MIN_INTERVAL_MS) return;
+      lastNudge = now;
+      const fs = client;
+      if (fs) {
+        fs.disableNetwork(fs.db).then(() => fs.enableNetwork(fs.db))
+          .catch(err => console.warn('Firestore reconnect failed:', err));
+      }
+      if (!loadedRef.current) readOnce();
+    };
+    document.addEventListener('visibilitychange', nudge);
+
     return () => {
       disposed = true;
       clearTimeout(loadTimer);
       clearTimeout(retryTimer);
+      document.removeEventListener('visibilitychange', nudge);
       unsub?.();
     };
-  }, [apply]);
+  }, []);
+
+  // Exposed for debugging/monitoring: <html data-sync="live|loading|offline|local">.
+  useEffect(() => {
+    document.documentElement.dataset.sync = status;
+  }, [status]);
 
   useEffect(() => {
     if (settings.primaryColor && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(settings.primaryColor)) {
@@ -300,26 +353,70 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!loadedRef.current) {
       throw new SaveError('not-ready', 'Live content has not loaded from the database yet. Wait a moment (or check your connection) and retry.');
     }
+    let fs: FirestoreClient;
     try {
-      const { db, doc, runTransaction } = await loadFirestore();
-      const ref = doc(db, 'site', 'content');
-      await withTimeout(runTransaction(db, async (tx) => {
-        const snap = await tx.get(ref);
-        const data: DocumentData = snap.exists() ? snap.data() : {};
-        const cur: Cur = <T,>(k: StoredKey) => (data[k] !== undefined ? data[k] : fallback[k]) as T;
-        const changes = change(cur);
-        if (Object.keys(changes).length === 0) return;
-        const size = approxDocBytes({ ...data, ...changes });
-        if (size > DOC_SAFE_BYTES) {
-          throw new SaveError('too-large',
-            `This change would make the site content about ${Math.round(size / 1024)} KB, over Firestore's 1 MiB limit. Remove or shrink some uploaded images first.`);
-        }
-        tx.set(ref, changes, { merge: true });
-      }), SAVE_TIMEOUT_MS);
+      fs = await loadFirestore();
+    } catch (e) {
+      console.error('Save failed:', e);
+      throw new SaveError('network', "Couldn't load the database client. Check your connection and retry.");
+    }
+    const { db, doc, runTransaction } = fs;
+    const ref = doc(db, 'site', 'content');
+    // Timeout bookkeeping. A transaction can't be cancelled from outside, but each attempt
+    // runs the function below first, so after a timeout every later attempt refuses to run
+    // (the SDK may still be queuing or retrying it). Only a commit already sent can land.
+    let abandoned = false;
+    let committing: Changes | null = null; // what the current attempt sent to commit
+    const tx = runTransaction(db, async (t) => {
+      committing = null;
+      if (abandoned) throw new SaveError('network', 'Save abandoned after its timeout.');
+      const snap = await t.get(ref);
+      if (abandoned) throw new SaveError('network', 'Save abandoned after its timeout.');
+      const data: DocumentData = snap.exists() ? snap.data() : {};
+      const cur: Cur = <T,>(k: StoredKey) => (data[k] !== undefined ? data[k] : fallback[k]) as T;
+      const changes = change(cur);
+      if (Object.keys(changes).length === 0) return;
+      const size = approxDocBytes({ ...data, ...changes });
+      if (size > DOC_SAFE_BYTES) {
+        throw new SaveError('too-large',
+          `This change would make the site content about ${Math.round(size / 1024)} KB, over Firestore's 1 MiB limit. Remove or shrink some uploaded images first.`);
+      }
+      t.set(ref, changes, { merge: true });
+      committing = changes;
+    });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<'timeout'>(resolve => { timer = setTimeout(() => resolve('timeout'), SAVE_TIMEOUT_MS); });
+    try {
+      if (await Promise.race([tx.then(() => 'done' as const), timedOut]) === 'done') return;
     } catch (e) {
       console.error('Save failed:', e);
       throw toSaveError(e);
+    } finally {
+      clearTimeout(timer);
     }
+
+    // Timed out: from here on the transaction can't start another attempt.
+    abandoned = true;
+    tx.then(() => console.warn('A save that timed out was committed late.'), () => {});
+    const sent = committing as Changes | null;
+    if (sent === null) {
+      throw new SaveError('network', "The database didn't answer in time, so this was not saved. Check your connection and retry.");
+    }
+    // A commit is in flight and may or may not land. Look at what the server holds now,
+    // over plain HTTPS (independent of the possibly stuck connection).
+    let server: DocumentData | null = null;
+    try {
+      server = await fs.fetchDocOnce('site/content');
+    } catch {
+      // Unknown: fall through to the "may or may not" message.
+    }
+    if (server && Object.entries(sent).every(([k, v]) => sameContent(server[k], v))) {
+      console.warn('Save confirmed on the server after its timeout.');
+      return;
+    }
+    throw new SaveError('network', server
+      ? "The database didn't confirm this save in time, and the change isn't on the server yet. It may still go through in a moment: check whether it shows up in the list before retrying."
+      : "The database didn't answer in time. It may or may not have saved: check whether the change shows up in the list before retrying.");
   }, []);
 
   // ---- generic list helpers -------------------------------------------------------

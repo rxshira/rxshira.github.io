@@ -16,6 +16,10 @@ let isConfigValid = hasFirebaseConfig;
 try {
   if (isConfigValid) {
     app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
+    // Default settings on purpose: since SDK v10 (checked in v13.5) Firestore auto-detects
+    // proxies that buffer its streaming channel and switches to long-polling by itself
+    // (experimentalAutoDetectLongPolling defaults to true). Networks that block the
+    // channel outright are covered by DataContext's one-shot HTTPS read.
     db = getFirestore(app);
   } else {
     console.warn("Firebase configuration is missing or invalid. Showing built-in content only.");
