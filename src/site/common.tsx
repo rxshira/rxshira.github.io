@@ -1,7 +1,7 @@
 import type { CSSProperties, FocusEvent, PointerEvent as RPointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useData } from '../context/DataContext';
-import { DEFAULT_GITHUB, DEFAULT_TAGLINE, type Entry } from '../lib/entries';
+import type { Entry } from '../lib/entries';
 import { safeHref, safeImageSrc, safeMailto } from '../lib/safeUrl';
 import { S } from './util';
 
@@ -42,22 +42,22 @@ export const CloseX = ({ onClick, dataClose }: { onClick: () => void; dataClose?
 /** Portrait, name and tagline (Resume page only) plus the page/contact nav, shared by both pages. */
 export const SiteHeader = ({ current }: { current: 'resume' | 'about' }) => {
   const { settings } = useData();
-  const name = settings.name?.trim() || 'Shira Rubin';
-  const tagline = (settings.tagline ?? DEFAULT_TAGLINE).trim();
-  const portrait = safeImageSrc(settings.heroImage) || '/images/portrait.webp';
+  const name = settings.name?.trim() || '';
+  const tagline = settings.tagline?.trim() || '';
+  const portrait = safeImageSrc(settings.heroImage);
   const email = safeMailto(settings.emails?.[0]);
   const linkedin = safeHref(settings.linkedin);
-  const github = safeHref(settings.github ?? DEFAULT_GITHUB);
+  const github = safeHref(settings.github);
   const x = safeHref(settings.xcom);
   const navA: CSSProperties = { padding: '9px 0' };
   return (
     <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: current === 'about' ? 'flex-end' : 'space-between', gap: '12px 24px' }}>
       {current !== 'about' && <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
         <Link className="face" to="/about" aria-label="About me" style={{ flex: '0 0 auto', display: 'block', lineHeight: 0, borderRadius: '50%' }}>
-          <img src={portrait} alt={name} width={92} height={92} style={{ width: 'clamp(68px, 11vh, 92px)', height: 'clamp(68px, 11vh, 92px)', borderRadius: '50%', objectFit: 'cover' }} />
+          {portrait && <img src={portrait} alt={name} width={92} height={92} style={{ width: 'clamp(68px, 11vh, 92px)', height: 'clamp(68px, 11vh, 92px)', borderRadius: '50%', objectFit: 'cover' }} />}
         </Link>
         <div>
-          <h1 style={{ margin: 0, fontSize: 'clamp(32px, 5vh, 42px)', fontWeight: 500, lineHeight: 1.05, letterSpacing: '-0.035em' }}>{name}</h1>
+          {name && <h1 style={{ margin: 0, fontSize: 'clamp(32px, 5vh, 42px)', fontWeight: 500, lineHeight: 1.05, letterSpacing: '-0.035em' }}>{name}</h1>}
           {tagline && <p style={{ margin: '6px 0 0', fontSize: 16, lineHeight: 1.35, color: '#C3C5CD' }}>{tagline}</p>}
         </div>
       </div>}

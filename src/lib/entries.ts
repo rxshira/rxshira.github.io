@@ -11,7 +11,6 @@
  * `display` on the underlying item.
  */
 import constellationsJson from '../data/redesign/constellations.json';
-import designTopics from '../data/redesign/entries.json';
 import type { Project } from '../data/projects';
 import type { Award } from '../data/awards';
 import type { Volunteering } from '../data/volunteering';
@@ -109,25 +108,16 @@ export interface Topic {
   hasMore: boolean;
 }
 
-// ---------------------------------------------------------------- design defaults
-interface DesignEntry {
-  title: string; meta: string; sky: string; full: string; org: string; body: string;
-  facts: Fact[]; link: string; url: string;
+// ---------------------------------------------------------------- defaults
+/**
+ * Optional suggestions for an item's display fields, looked up by its full name. The public
+ * site passes none: it shows only what is stored. The admin's one-time "save built-in
+ * content" step passes the design file's suggestions so they can be written to the database.
+ */
+export interface DisplaySuggestion {
+  title: string; meta: string; sky: string; facts: Fact[]; link: string;
 }
-const DESIGN: DesignEntry[] = (designTopics as { topic: string; entries: DesignEntry[] }[])
-  .flatMap((t) => t.entries)
-  .filter((e) => !e.title.startsWith('['));
-
-const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-
-/** The design's entry for a stored item, matched on its title (best effort). */
-const designFor = (title: string): DesignEntry | undefined => {
-  const t = norm(title);
-  if (!t) return undefined;
-  return DESIGN.find((d) => norm(d.full) === t)
-    ?? DESIGN.find((d) => norm(d.body).startsWith(t))
-    ?? DESIGN.find((d) => norm(d.title) === t);
-};
+export type SuggestFor = (full: string) => DisplaySuggestion | undefined;
 
 const hash = (s: string) => {
   let h = 2166136261;
@@ -154,8 +144,8 @@ const statsFacts = (p: Project): Fact[] => p.stats ? [
 type Draft = Omit<Entry, 'sky' | 'key'> & { sky?: string; seed: string };
 
 const withDisplay = (base: Omit<Draft, 'title' | 'meta' | 'facts' | 'link'> & { defaultMeta: string; defaultFacts: Fact[]; defaultLink: string },
-  display: EntryDisplay | undefined): Draft => {
-  const d = designFor(base.full);
+  display: EntryDisplay | undefined, suggest?: SuggestFor): Draft => {
+  const d = suggest?.(base.full);
   const { defaultMeta, defaultFacts, defaultLink, ...rest } = base;
   const facts = display?.facts?.filter((f) => f && (f.k || f.v)) ?? [];
   return {
@@ -171,12 +161,6 @@ const withDisplay = (base: Omit<Draft, 'title' | 'meta' | 'facts' | 'link'> & { 
 
 type WithDisplay<T> = T & { display?: EntryDisplay };
 
-/** Old single images in public/images that have a compressed copy alongside. */
-const LEGACY_IMAGES: Record<string, { file: string; w: number; h: number }> = {
-  'rocketcollage.png': { file: 'rocketcollage.webp', w: 1600, h: 898 },
-  'ligo.JPG': { file: 'ligo.webp', w: 1200, h: 1063 },
-};
-
 /**
  * A project's photos: its `photos` list once one has been saved from the admin (even an
  * empty one), else the older single `imagePath` image.
@@ -185,8 +169,7 @@ export const projectPhotos = (p: Pick<Project, 'imagePath' | 'title'> & { photos
   if (Array.isArray(p.photos)) return p.photos;
   const legacy = p.imagePath?.trim();
   if (!legacy) return [];
-  const known = LEGACY_IMAGES[legacy.replace(/^\/?images\//, '')];
-  return [known ? { url: known.file, w: known.w, h: known.h } : { url: legacy }];
+  return [{ url: legacy }];
 };
 
 const toEntryPhotos = (photos: Photo[], full: string): EntryPhoto[] =>
@@ -197,7 +180,7 @@ const toEntryPhotos = (photos: Photo[], full: string): EntryPhoto[] =>
     return [{ src, alt, w: ph.w, h: ph.h }];
   });
 
-const fromProject = (p: WithDisplay<Project>, topic: TopicName, list: 'work' | 'research' | 'projects'): Draft => {
+const fromProject = (p: WithDisplay<Project>, topic: TopicName, list: 'work' | 'research' | 'projects', suggest?: SuggestFor): Draft => {
   const url = safeHref(p.links?.website || p.links?.github || p.links?.video || '') || '';
   return withDisplay({
     topic, full: p.title, org: p.subtitle || '', body: p.description || '',
@@ -205,29 +188,29 @@ const fromProject = (p: WithDisplay<Project>, topic: TopicName, list: 'work' | '
     photos: toEntryPhotos(projectPhotos(p), p.title),
     source: { list, id: p.id }, seed: `${list}:${p.id}`,
     defaultMeta: p.subtitle || p.timeline || '', defaultFacts: statsFacts(p), defaultLink: linkLabelFor(p),
-  }, p.display);
+  }, p.display, suggest);
 };
 
-const fromTeaching = (t: WithDisplay<Teaching>): Draft => withDisplay({
+const fromTeaching = (t: WithDisplay<Teaching>, suggest?: SuggestFor): Draft => withDisplay({
   topic: 'Teaching', full: t.title, org: [t.role, t.organization].filter(Boolean).join(', '),
   body: [t.timeline, t.description].filter(Boolean).join('. '), tags: '', url: '', featured: false, player: '', photos: [],
   source: { list: 'teaching', id: t.id }, seed: `teaching:${t.id}`,
   defaultMeta: t.role || t.organization || '', defaultFacts: [], defaultLink: '',
-}, t.display);
+}, t.display, suggest);
 
-const fromAward = (a: WithDisplay<Award>): Draft => withDisplay({
+const fromAward = (a: WithDisplay<Award>, suggest?: SuggestFor): Draft => withDisplay({
   topic: 'Honors', full: a.title, org: a.date || '', body: a.description || '', tags: '', url: '',
   featured: false, player: '', photos: [], source: { list: 'awards', id: a.id || a.title }, seed: `awards:${a.id || a.title}`,
   defaultMeta: a.date || '', defaultFacts: [], defaultLink: '',
-}, a.display);
+}, a.display, suggest);
 
-const fromVolunteering = (v: WithDisplay<Volunteering>): Draft => withDisplay({
+const fromVolunteering = (v: WithDisplay<Volunteering>, suggest?: SuggestFor): Draft => withDisplay({
   topic: 'Leadership', full: v.title, org: v.organization || v.role || '',
   body: [v.timeline, v.description, ...(v.achievements || [])].filter(Boolean).join('. '),
   tags: '', url: safeHref(v.link || '') || '', featured: false, player: '', photos: [],
   source: { list: 'volunteering', id: v.id }, seed: `volunteering:${v.id}`,
   defaultMeta: v.organization || v.role || '', defaultFacts: [], defaultLink: 'Visit website',
-}, v.display);
+}, v.display, suggest);
 
 /** Give every draft a unique key and a constellation (set, designed, or picked). */
 const finish = (drafts: Draft[]): Entry[] => {
@@ -249,14 +232,14 @@ export interface ContentLists {
 }
 
 /** The six homepage topics, in display order, from the stored content. */
-export const buildTopics = (c: ContentLists): Topic[] => {
+export const buildTopics = (c: ContentLists, suggest?: SuggestFor): Topic[] => {
   const drafts: Draft[] = [
-    ...c.work.map((p) => fromProject(p, 'Experience', 'work')),
-    ...c.research.map((p) => fromProject(p, 'Research', 'research')),
-    ...c.projects.map((p) => fromProject(p, 'Projects', 'projects')),
-    ...c.teaching.map(fromTeaching),
-    ...c.awards.map(fromAward),
-    ...c.volunteering.map(fromVolunteering),
+    ...c.work.map((p) => fromProject(p, 'Experience', 'work', suggest)),
+    ...c.research.map((p) => fromProject(p, 'Research', 'research', suggest)),
+    ...c.projects.map((p) => fromProject(p, 'Projects', 'projects', suggest)),
+    ...c.teaching.map((t) => fromTeaching(t, suggest)),
+    ...c.awards.map((a) => fromAward(a, suggest)),
+    ...c.volunteering.map((v) => fromVolunteering(v, suggest)),
   ];
   const all = finish(drafts);
   return TOPICS.map((name) => {
@@ -291,17 +274,13 @@ export const buildAboutLinks = (s: SiteSettings): Entry[] => {
   const player = safeSpotifyEmbed(s.spotifyLink || '') || '';
   if (player) {
     drafts.push({
-      topic: 'Links', title: 'Spotify', meta: s.musicCaption || 'My playlist', full: 'Spotify', org: s.musicCaption || 'My playlist',
+      topic: 'Links', title: 'Spotify', meta: s.musicCaption || '', full: 'Spotify', org: s.musicCaption || '',
       body: '', tags: '', facts: [], link: '', url: '', featured: false, player, photos: [], sky: 'music',
       source: { list: 'aboutLinks', index: -1 }, seed: 'link:spotify',
     });
   }
   return finish(drafts);
 };
-
-export const DEFAULT_TAGLINE = 'Computer science at Carnegie Mellon. Programming languages, space, people.';
-/** GitHub link used until one is saved in Settings (saved as empty = no link). */
-export const DEFAULT_GITHUB = 'https://github.com/rxshira';
 
 /** The About text the site shows: the About text field, else the older `aboutMe` field. */
 export const aboutTextOf = (s: SiteSettings): string =>

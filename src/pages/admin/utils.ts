@@ -22,39 +22,6 @@ export const byteSize = (s?: string) => (s ? Math.round((s.length * 3) / 4 / 102
 export const badUrls = (pairs: [string, string | undefined][]) =>
   pairs.filter(([, v]) => v && v.trim() && !safeHref(v)).map(([k]) => k);
 
-/**
- * Resize a chosen image client-side and hand back a compact JPEG data URL, so it fits
- * in the single Firestore content doc (shared 1 MiB limit for ALL content).
- */
-export const resizeImage = (file: File, maxSize: number, quality: number): Promise<string> =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Could not read the file.'));
-    reader.onload = (ev) => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("That file isn't an image the browser can open."));
-      img.onload = () => {
-        let { width, height } = img;
-        if (width > height && width > maxSize) {
-          height = Math.round((height * maxSize) / width);
-          width = maxSize;
-        } else if (height > maxSize) {
-          width = Math.round((width * maxSize) / height);
-          height = maxSize;
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('Image resizing is not supported in this browser.'));
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.src = ev.target?.result as string;
-    };
-    reader.readAsDataURL(file);
-  });
-
 /** Trimmed display fields with empty ones dropped; undefined when nothing is set. */
 const cleanDisplay = (d: EntryDisplay | undefined): EntryDisplay | undefined => {
   if (!d) return undefined;

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 
@@ -27,9 +28,29 @@ const securityMeta = (): Plugin => ({
     html.replace(/(<meta charset="UTF-8" \/>)/, `$1\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
 })
 
+// Page title, description and share image come from the database snapshot taken before the
+// build (scripts/snapshot-content.mjs), so no content is typed into index.html.
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+const siteMeta = (): Plugin => ({
+  name: 'site-meta',
+  transformIndexHtml: (html) => {
+    const file = new URL('./src/data/snapshot.json', import.meta.url)
+    const s = existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')).settings ?? {}) : {}
+    const name = String(s.name || '').trim()
+    const tagline = String(s.tagline || '').trim()
+    const description = name && tagline ? `${name}: ${tagline}` : tagline || name
+    const img = String(s.heroImage || '')
+    const ogImage = /^https:\/\//.test(img) ? img : /^[\w\-./]+$/.test(img) && img ? `https://www.shirarubin.com/images/${img.replace(/^\/?images\//, '')}` : ''
+    return html
+      .replace(/%SITE_NAME%/g, esc(name))
+      .replace(/%SITE_DESCRIPTION%/g, esc(description))
+      .replace('<!--%SITE_OG_IMAGE%-->', ogImage ? `<meta property="og:image" content="${esc(ogImage)}" />` : '')
+  },
+})
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react(), securityMeta()],
+  plugins: [react(), securityMeta(), siteMeta()],
   base: '/',
   build: {
     outDir: 'dist',

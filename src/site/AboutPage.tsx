@@ -16,9 +16,8 @@ const AboutPage = () => {
   const links = useMemo(() => buildAboutLinks(settings).filter((e) => !isPlaceholder(e)), [settings]);
   const aboutText = aboutTextOf(settings);
   const text = useMemo(() => paragraphs(aboutText), [aboutText]);
-  const custom = safeImageSrc(settings.aboutImage);
-  const photo = custom || '/images/birds.webp';
-  const photoAlt = custom ? `Photo of ${settings.name?.trim() || 'Shira Rubin'}` : 'Shira with three parrots';
+  const photo = safeImageSrc(settings.aboutImage);
+  const photoAlt = settings.name?.trim() ? `Photo of ${settings.name.trim()}` : 'Photo';
 
   const [ui, setUi] = useState<{ sel: string | null; open: boolean }>({ sel: null, open: false });
   const cur = links.find((e) => e.key === ui.sel);
@@ -55,8 +54,8 @@ const AboutPage = () => {
             {text.map((p, i) => (
               <p key={i} style={{ margin: '14px 0 0', fontSize: 18, lineHeight: 1.5 }}>{p}</p>
             ))}
-            <img src={photo} alt={photoAlt} {...{ fetchpriority: 'high' }}
-              style={{ display: 'block', marginTop: text.length ? 22 : 14, width: '100%', maxHeight: '43vh', aspectRatio: '696 / 640', borderRadius: 6, objectFit: 'cover', objectPosition: '50% 20%' }} />
+            {photo && <img src={photo} alt={photoAlt} {...{ fetchpriority: 'high' }}
+              style={{ display: 'block', marginTop: text.length ? 22 : 14, width: '100%', maxHeight: '43vh', aspectRatio: '696 / 640', borderRadius: 6, objectFit: 'cover', objectPosition: '50% 20%' }} />}
           </div>
           <div className="picks">
             {links.length > 0 && <>

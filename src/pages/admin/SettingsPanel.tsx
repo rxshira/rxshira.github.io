@@ -1,7 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { Plus, Trash2, Image as ImageIcon } from 'lucide-react';
 import type { SiteSettings } from '../../context/DataContext';
-import { CONSTELLATIONS, DEFAULT_TAGLINE, DEFAULT_GITHUB, aboutTextOf } from '../../lib/entries';
+import { CONSTELLATIONS, aboutTextOf } from '../../lib/entries';
 import { cssImage } from '../../lib/safeUrl';
 import { Banner, Field, ListInput, PageHead, ReorderControls, Section } from './ui';
 import { SkyPicker, SkyThumb, PreviewCard } from './Sky';
@@ -119,7 +119,7 @@ export const SettingsPanel = ({ local, setLocal, dirty, changedElsewhere, saving
         <div className="grid gap-4 sm:grid-cols-2">
           <Field name="Name"><input className={input} value={local.name || ''} onChange={(e) => set({ name: e.target.value })} /></Field>
           <Field name="Tagline" note="One line under your name, on the Resume page.">
-            <input className={input} value={local.tagline ?? DEFAULT_TAGLINE} placeholder="Empty: no tagline" onChange={(e) => set({ tagline: e.target.value })} />
+            <input className={input} value={local.tagline || ''} placeholder="Empty: no tagline" onChange={(e) => set({ tagline: e.target.value })} />
           </Field>
         </div>
         <PhotoField title="Portrait" value={local.heroImage} round removeText="Remove"
@@ -133,7 +133,7 @@ export const SettingsPanel = ({ local, setLocal, dirty, changedElsewhere, saving
         </Field>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field name="LinkedIn URL"><input className={input} value={local.linkedin || ''} onChange={(e) => set({ linkedin: e.target.value })} /></Field>
-          <Field name="GitHub URL"><input className={input} value={local.github ?? DEFAULT_GITHUB} placeholder="Empty: no GitHub link" onChange={(e) => set({ github: e.target.value })} /></Field>
+          <Field name="GitHub URL"><input className={input} value={local.github || ''} placeholder="Empty: no GitHub link" onChange={(e) => set({ github: e.target.value })} /></Field>
           <Field name="X URL"><input className={input} value={local.xcom || ''} onChange={(e) => set({ xcom: e.target.value })} /></Field>
         </div>
       </Section>
@@ -145,8 +145,8 @@ export const SettingsPanel = ({ local, setLocal, dirty, changedElsewhere, saving
             onChange={(e) => set({ aboutMarkdown: e.target.value, ...('aboutMe' in local ? { aboutMe: '' } : {}) } as Partial<SiteSettings>)}
             placeholder="A few lines is plenty: what you're into, what you're learning…" />
         </Field>
-        <PhotoField title="About photo" value={local.aboutImage} removeText="Remove (use the default photo)"
-          note="The photo under the About text. If none is set, the built-in photo (with the parrots) is used."
+        <PhotoField title="About photo" value={local.aboutImage} removeText="Remove"
+          note="The photo under the About text. With none set, the About page shows no photo."
           onPick={(f) => onImage(f, (url) => set({ aboutImage: url }))} onRemove={() => set({ aboutImage: '' })} />
 
         <div className="space-y-2">
@@ -173,8 +173,8 @@ export const SettingsPanel = ({ local, setLocal, dirty, changedElsewhere, saving
           <Field name="Spotify playlist link" note="Any open.spotify.com playlist link. It shows last in Links, as the player.">
             <input className={input} value={local.spotifyLink || ''} placeholder="https://open.spotify.com/playlist/…" onChange={(e) => set({ spotifyLink: e.target.value })} />
           </Field>
-          <Field name="Playlist caption" note="Its headline in the Links list. Cleared, it reads My playlist.">
-            <input className={input} value={local.musicCaption || 'My playlist'} placeholder="My playlist" onChange={(e) => set({ musicCaption: e.target.value })} />
+          <Field name="Playlist caption" note="Its headline in the Links list.">
+            <input className={input} value={local.musicCaption || ''} placeholder="e.g. My playlist" onChange={(e) => set({ musicCaption: e.target.value })} />
           </Field>
         </div>
         {local.spotifyLink && <p className={hint}>Constellation: {CONSTELLATIONS.music?.name || 'Music'} (fixed for the player).</p>}

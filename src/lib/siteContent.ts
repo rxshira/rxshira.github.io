@@ -141,10 +141,3 @@ export const toSaveError = (e: unknown): SaveError => {
   }
   return new SaveError('unknown', `Save failed: ${msg}`);
 };
-
-export const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T> =>
-  new Promise<T>((resolve, reject) => {
-    const t = setTimeout(() => reject(new SaveError('network',
-      "The database didn't answer in time. It may or may not have saved: check whether the change shows up in the list before retrying.")), ms);
-    p.then(v => { clearTimeout(t); resolve(v); }, err => { clearTimeout(t); reject(err); });
-  });

@@ -26,3 +26,6 @@ dist-ssr
 *.sln
 *.sw?
 
+
+# Built from the live database before each build (scripts/snapshot-content.mjs)
+src/data/snapshot.json

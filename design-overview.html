@@ -63,7 +63,6 @@
   /* Typography */
   --font-sans: "Space Grotesk", system-ui, sans-serif;   /* font-display / font-body / font-sans */
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; /* carpool */
-  --font-script: "Megisha", cursive;                      /* @font-face declared, never used */
   --fs-hero: clamp(56px, 10vw, 92px);
   --fs-about: clamp(40px, 7vw, 64px);
   --fs-7xl: 72px; --fs-6xl: 60px; --fs-5xl: 48px; --fs-4xl: 36px; --fs-3xl: 30px;
@@ -1021,7 +1020,6 @@ textarea.a-input { resize: vertical; }
       <div class="type-row"><div class="spec"><b>Carpool kicker</b>mono 10px · 700 · UPPERCASE · +0.4em</div><div class="sample c-kicker">Intern / New Grad Carpool Portal</div></div>
       <div class="type-row"><div class="spec"><b>Carpool table cell</b>mono 11px · header mono 9px UPPERCASE white/40</div><div class="sample c-mono" style="font-size:11px">Approved intern: Maya Chen (maya.chen@ibm.com)</div></div>
       <div class="type-row"><div class="spec"><b>Footer "Last Updated"</b>10px · UPPERCASE · +0.2em · gray/60</div><div class="sample" style="font-size:10px;text-transform:uppercase;letter-spacing:.2em;color:rgba(176,176,176,.6)">Last Updated: February 2026</div></div>
-      <div class="type-row" style="border:0"><div class="spec"><b>Megisha (unused)</b>declared @font-face · font-megisha</div><div class="sample" style="font-family:var(--font-script);font-size:28px;color:var(--text-gray)">Shira Rubin <span style="font-family:var(--font-mono);font-size:11px">(falls back to cursive here)</span></div></div>
     </div>
   </div>
 
@@ -2657,7 +2655,6 @@ const CHECK = [
     ['Crash screen (ErrorBoundary: generic / site-updated variants, Reload)', 'any', 'components/ErrorBoundary.tsx, main.tsx, App.tsx', 'ok'],
     ['Analytics (deferred gtag)', 'all', 'index.html', 'ok'],
     ['Custom scrollbar', 'all', 'styles/index.css', 'ok'],
-    ['Megisha script font', 'none', 'styles/index.css, tailwind.config.js, public/fonts', 'd'],
   ]],
   ['Site admin', [
     ['Admin login: Google popup or email (Firebase Auth)', '/admin/login', 'pages/Login.tsx, context/AuthContext.tsx, lib/siteAdmin.ts', 'ok'],
@@ -2731,7 +2728,7 @@ const FIND = [
   ['Styling', 'Three shape languages (sharp public site, rounded admin, rounded-sm carpool). Card markup is duplicated across ItemSection and AllProjects, plus three near-identical Teaching/Volunteering/Award cards. Rocket stats are tied to the id "asteria1" and don\'t appear on Home.', 'components/*, App.tsx'],
   ['Accessibility', 'Cards and expandable headers are clickable divs: not focusable and no aria-expanded. The meteor shower, cursor trail and framer-motion entrances ignore prefers-reduced-motion (only the hero planet CSS respects it).', 'ItemSection.tsx, Expandable.tsx, App.tsx, MeteorShower.tsx, MeteorCursor.tsx'],
   ['Copy', 'The empty filter result says "No projects found…" on /research and /work too. The footer year (© 2026) is hard-coded and "Last Updated" is typed by hand.', 'AllProjects.tsx, Footer.tsx'],
-  ['Dead code', 'carpool/pages/CarpoolLanding.tsx, the .section-title class, the hot-pink color, the Megisha font, and an unreachable /carpool/* route in the main site branch of AppContent.', 'App.tsx, carpool/pages/, index.css, tailwind.config.js'],
+  ['Dead code', 'carpool/pages/CarpoolLanding.tsx, the .section-title class, the hot-pink color and an unreachable /carpool/* route in the main site branch of AppContent.', 'App.tsx, carpool/pages/, index.css, tailwind.config.js'],
   ['Dead content', 'data/projects.ts still includes an IBM Intern Carpool Matcher project that none of the initial lists use (and its description is out of date).', 'data/projects.ts'],
   ['Assets/docs', 'public/SR.png and public/images/IMG-190.jpg are never referenced. public/images/README.md lists images that don\'t exist.', 'public/'],
 ];

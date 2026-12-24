@@ -7,6 +7,7 @@ import type { Project, Award, Volunteering, Teaching, Course, SiteSettings } fro
 import { toSaveError, keyOf, newId, sameContent, fixProject, fixVolunteering, DOC_LIMIT_BYTES } from '../lib/siteContent';
 import { safeHref, safeImageSrc, safeSpotifyEmbed, safeMailto } from '../lib/safeUrl';
 import { buildTopics, type ContentLists, type Entry, type Photo } from '../lib/entries';
+import { planBuiltIns } from './admin/builtIns';
 import { Banner, PageHead } from './admin/ui';
 import { EntryList, type ListRow } from './admin/EntryList';
 import { ProjectEditor, TeachingEditor, VolunteeringEditor, AwardEditor } from './admin/Editors';
@@ -15,7 +16,7 @@ import { FeaturedPanel } from './admin/FeaturedPanel';
 import { CoursesPanel } from './admin/CoursesPanel';
 import { btnPrimary, btnLink, input, labelText } from './admin/styles';
 import {
-  badUrls, resizeImage, previewEntry, withCleanDisplay, cleanAboutLink, type Draft, type Notice,
+  badUrls, previewEntry, withCleanDisplay, cleanAboutLink, type Draft, type Notice,
 } from './admin/utils';
 
 type Tab = 'featured' | ListKey | 'teaching' | 'awards' | 'volunteering' | 'courses' | 'settings';
@@ -39,7 +40,7 @@ const STATUS_TEXT = {
   live: 'Live: connected',
   loading: 'Connecting…',
   local: 'No database configured',
-  offline: 'Offline: built-in content',
+  offline: 'Offline: not updating live',
 } as const;
 
 const Admin = () => {
@@ -60,6 +61,54 @@ const Admin = () => {
     () => ({ work, research, projects, teaching, awards, volunteering }),
     [work, research, projects, teaching, awards, volunteering]);
   const topics = useMemo(() => buildTopics(content), [content]);
+  // Formerly built-in content still to be written to the database (once, see admin/builtIns).
+  const builtIns = useMemo(
+    () => (status === 'live' ? planBuiltIns(content, settings) : null),
+    [status, content, settings]);
+  const [builtInsProgress, setBuiltInsProgress] = useState<string | null>(null);
+  const saveBuiltIns = async () => {
+    if (!builtIns) return;
+    const { updates, adds, count } = builtIns;
+    const changes = { ...builtIns.settings };
+    let done = 0;
+    const step = async (label: string, fn: () => Promise<void>) => {
+      setBuiltInsProgress(`Saving ${++done} of ${count}: ${label}…`);
+      await fn();
+    };
+    try {
+      for (const u of updates) {
+        await step(u.label, () => {
+          switch (u.list) {
+            case 'teaching': return updateTeaching(u.item as Teaching, u.original as Teaching);
+            case 'awards': return updateAward(u.item as Award, u.original as Award);
+            case 'volunteering': return updateVolunteering(u.item as Volunteering, u.original as Volunteering);
+            default: return updateItem(u.list, u.item as Project, u.original as Project);
+          }
+        });
+      }
+      for (const a of adds) await step(a.label, () => addItem(a.list as ListKey, a.item));
+      const toFile = async (dataUrl: string, name: string) => {
+        const blob = await (await fetch(dataUrl)).blob();
+        return new File([blob], name, { type: blob.type });
+      };
+      const { uploadSitePhoto } = await import('../lib/sitePhotos');
+      for (const k of ['heroImage', 'aboutImage'] as const) {
+        const v = settings[k];
+        if (v?.startsWith('data:')) {
+          await step(k === 'heroImage' ? 'portrait photo' : 'About photo', async () => {
+            changes[k] = (await uploadSitePhoto(await toFile(v, k), 'settings')).url;
+          });
+        }
+      }
+      if (Object.keys(changes).length) await step('settings', () => updateSettings(changes, settings));
+      setBuiltInsProgress(null);
+      showNotice({ kind: 'saved', text: 'Saved. Everything the site shows now comes from your database.' });
+    } catch (e) {
+      setBuiltInsProgress(null);
+      const err = toSaveError(e);
+      showNotice({ kind: 'error', text: `Stopped after ${done - 1} of ${count}: ${err.message} Press the button again to finish (it skips what's done).`, error: err });
+    }
+  };
   // Saved entries as the site shows them, to label the lists.
   const shownBySource = useMemo(() => {
     const m = new Map<string, Entry>();
@@ -176,12 +225,17 @@ const Admin = () => {
     navigate('/');
   };
 
-  const handleImage = async (file: File | undefined, maxSize: number, quality: number, apply: (url: string) => void) => {
+  /** Upload a settings photo (portrait, About photo) to Storage and use its URL. */
+  const handleImage = async (file: File | undefined, apply: (url: string) => void) => {
     if (!file) return;
     try {
-      apply(await resizeImage(file, maxSize, quality));
+      showNotice({ kind: 'saving', text: 'Uploading photo…' });
+      const { uploadSitePhoto } = await import('../lib/sitePhotos');
+      apply((await uploadSitePhoto(file, 'settings')).url);
+      showNotice({ kind: 'saved', text: 'Photo uploaded. Press Save to use it.' });
     } catch (e) {
-      showNotice({ kind: 'error', text: (e as Error).message });
+      const code = (e as { code?: string })?.code;
+      showNotice({ kind: 'error', text: code === 'storage/unauthorized' ? 'Not allowed: sign in again as the site admin, then retry.' : (e as Error).message });
     }
   };
 
@@ -408,9 +462,21 @@ const Admin = () => {
               You're signed out (or not signed in with the admin account). Your unsaved edits are still here: sign in again, then save.
             </Banner>
           )}
+          {builtIns && builtIns.count > 0 && (
+            <Banner tone="info" actions={
+              <button type="button" className={btnPrimary} disabled={!!builtInsProgress || saving} onClick={() => { void saveBuiltIns(); }}>
+                {builtInsProgress ? 'Saving…' : 'Save to database'}
+              </button>}>
+              <b className="text-ink font-medium">One-time step: save the built-in content to your database.</b>{' '}
+              The site now shows only what's stored. This writes the headlines, facts, constellations, photos and settings
+              it used to fill in from code{builtIns.adds.length ? `, and adds ${builtIns.adds.map(a => a.label).join(', ')} to Projects` : ''}{' '}
+              ({builtIns.count} saves). Nothing you've already set is overwritten.
+              {builtInsProgress && <span className="block mt-1 text-soft">{builtInsProgress}</span>}
+            </Banner>
+          )}
           {status !== 'live' && status !== 'loading' && (
             <Banner>
-              Live content hasn't loaded from the database, so what you see may be the built-in copy. Saving is disabled until the connection comes back (it retries automatically).
+              Not connected to the database right now, so what you see may be out of date. Saving is disabled until the connection comes back (it retries automatically).
             </Banner>
           )}
 
@@ -424,7 +490,7 @@ const Admin = () => {
               <SettingsPanel local={localSettings} setLocal={setLocalSettings} dirty={settingsDirty}
                 changedElsewhere={settingsChangedElsewhere} saving={saving}
                 onSave={() => { void saveSettings(); }} onDiscard={discardSettings}
-                onImage={(file, apply) => { void handleImage(file, 500, 0.85, apply); }} />
+                onImage={(file, apply) => { void handleImage(file, apply); }} />
             )}
 
             {isListTab(activeTab) && (() => {
