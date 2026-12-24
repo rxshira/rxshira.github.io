@@ -147,7 +147,8 @@ const withDisplay = (base: Omit<Draft, 'title' | 'meta' | 'facts' | 'link'> & { 
     ...rest,
     title: display?.short?.trim() || d?.title || base.full,
     meta: display?.meta?.trim() || d?.meta || defaultMeta,
-    facts: facts.length ? facts : (d?.facts?.length ? d.facts : defaultFacts),
+    // A facts list saved from the admin wins, even an empty one (= show no facts).
+    facts: Array.isArray(display?.facts) ? facts : (d?.facts?.length ? d.facts : defaultFacts),
     link: base.url ? (display?.linkLabel?.trim() || d?.link || defaultLink || 'Open link') : '',
     sky: display?.sky && CONSTELLATIONS[display.sky] ? display.sky : (d?.sky && CONSTELLATIONS[d.sky] ? d.sky : undefined),
   };
@@ -257,3 +258,9 @@ export const buildAboutLinks = (s: SiteSettings): Entry[] => {
 };
 
 export const DEFAULT_TAGLINE = 'Computer science at Carnegie Mellon. Programming languages, space, people.';
+/** GitHub link used until one is saved in Settings (saved as empty = no link). */
+export const DEFAULT_GITHUB = 'https://github.com/rxshira';
+
+/** The About text the site shows: the About text field, else the older `aboutMe` field. */
+export const aboutTextOf = (s: SiteSettings): string =>
+  s.aboutMarkdown?.trim() ? s.aboutMarkdown : ((s as { aboutMe?: string }).aboutMe || '');

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
-import { buildAboutLinks } from '../lib/entries';
+import { aboutTextOf, buildAboutLinks } from '../lib/entries';
 import { safeImageSrc } from '../lib/safeUrl';
 import { CloseX, EntryButton, EntryDetail, SiteHeader } from './common';
 import { S, entrySel, isPlaceholder, useAim, usePointerMoved, useSky } from './util';
@@ -14,8 +14,7 @@ const paragraphs = (text: string | undefined) =>
 const AboutPage = () => {
   const { settings, courses } = useData();
   const links = useMemo(() => buildAboutLinks(settings).filter((e) => !isPlaceholder(e)), [settings]);
-  // Falls back to the legacy `aboutMe` field until About text is written in Settings.
-  const aboutText = settings.aboutMarkdown?.trim() ? settings.aboutMarkdown : (settings as { aboutMe?: string }).aboutMe;
+  const aboutText = aboutTextOf(settings);
   const text = useMemo(() => paragraphs(aboutText), [aboutText]);
   const custom = safeImageSrc(settings.aboutImage);
   const photo = custom || '/images/birds.webp';
@@ -52,7 +51,7 @@ const AboutPage = () => {
         <SiteHeader current="about" />
         <main className="body-row three about">
           <div className="bio">
-            <h2 style={{ margin: 0, fontSize: 'var(--th)', fontWeight: 600, lineHeight: 1.1, letterSpacing: '-0.035em' }}>About me</h2>
+            <h1 style={{ margin: 0, fontSize: 'var(--th)', fontWeight: 600, lineHeight: 1.1, letterSpacing: '-0.035em' }}>About me</h1>
             {text.map((p, i) => (
               <p key={i} style={{ margin: '14px 0 0', fontSize: 18, lineHeight: 1.5 }}>{p}</p>
             ))}

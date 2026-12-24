@@ -1,7 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { Plus, Trash2, Image as ImageIcon } from 'lucide-react';
 import type { SiteSettings } from '../../context/DataContext';
-import { CONSTELLATIONS, DEFAULT_TAGLINE } from '../../lib/entries';
+import { CONSTELLATIONS, DEFAULT_TAGLINE, DEFAULT_GITHUB, aboutTextOf } from '../../lib/entries';
 import { cssImage } from '../../lib/safeUrl';
 import { Banner, Field, ListInput, PageHead, ReorderControls, Section } from './ui';
 import { SkyPicker, SkyThumb, PreviewCard } from './Sky';
@@ -77,7 +77,7 @@ const AboutLinkEditor = ({ link, index, total, settings, onChange, onMove, onRem
               <textarea className={`${textarea} min-h-[5rem]`} value={link.body || ''} onChange={(e) => set({ body: e.target.value })} />
             </Field>
             <Field name="Link text (optional)">
-              <input className={input} value={link.linkLabel || ''} placeholder={fb?.link || (link.label ? `Open ${link.label}` : 'Open link')}
+              <input className={input} value={link.linkLabel ?? fb?.link ?? ''} placeholder={fb?.link || (link.label ? `Open ${link.label}` : 'Open link')}
                 onChange={(e) => set({ linkLabel: e.target.value })} />
             </Field>
             <div className="space-y-1.5">
@@ -118,8 +118,8 @@ export const SettingsPanel = ({ local, setLocal, dirty, changedElsewhere, saving
       <Section title="Header">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field name="Name"><input className={input} value={local.name || ''} onChange={(e) => set({ name: e.target.value })} /></Field>
-          <Field name="Tagline" note="One line under your name.">
-            <input className={input} value={local.tagline || ''} placeholder={DEFAULT_TAGLINE} onChange={(e) => set({ tagline: e.target.value })} />
+          <Field name="Tagline" note="One line under your name, on the Resume page.">
+            <input className={input} value={local.tagline ?? DEFAULT_TAGLINE} placeholder="Empty: no tagline" onChange={(e) => set({ tagline: e.target.value })} />
           </Field>
         </div>
         <PhotoField title="Portrait" value={local.heroImage} round removeText="Remove"
@@ -133,15 +133,16 @@ export const SettingsPanel = ({ local, setLocal, dirty, changedElsewhere, saving
         </Field>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field name="LinkedIn URL"><input className={input} value={local.linkedin || ''} onChange={(e) => set({ linkedin: e.target.value })} /></Field>
-          <Field name="GitHub URL"><input className={input} value={local.github || ''} placeholder="https://github.com/…" onChange={(e) => set({ github: e.target.value })} /></Field>
+          <Field name="GitHub URL"><input className={input} value={local.github ?? DEFAULT_GITHUB} placeholder="Empty: no GitHub link" onChange={(e) => set({ github: e.target.value })} /></Field>
           <Field name="X URL"><input className={input} value={local.xcom || ''} onChange={(e) => set({ xcom: e.target.value })} /></Field>
         </div>
       </Section>
 
       <Section title="About page">
         <Field name="About text" note="Plain text. Leave a blank line between paragraphs; formatting marks are shown as typed.">
-          <textarea className={`${textarea} min-h-[12rem]`} value={local.aboutMarkdown || ''}
-            onChange={(e) => set({ aboutMarkdown: e.target.value })}
+          <textarea className={`${textarea} min-h-[12rem]`} value={aboutTextOf(local)}
+            /* Writing here also clears the old `aboutMe` field it was showing, so the two can't disagree. */
+            onChange={(e) => set({ aboutMarkdown: e.target.value, ...('aboutMe' in local ? { aboutMe: '' } : {}) } as Partial<SiteSettings>)}
             placeholder="A few lines is plenty: what you're into, what you're learning…" />
         </Field>
         <PhotoField title="About photo" value={local.aboutImage} removeText="Remove (use the default photo)"
@@ -172,8 +173,8 @@ export const SettingsPanel = ({ local, setLocal, dirty, changedElsewhere, saving
           <Field name="Spotify playlist link" note="Any open.spotify.com playlist link. It shows last in Links, as the player.">
             <input className={input} value={local.spotifyLink || ''} placeholder="https://open.spotify.com/playlist/…" onChange={(e) => set({ spotifyLink: e.target.value })} />
           </Field>
-          <Field name="Playlist caption" note="Its headline in the Links list.">
-            <input className={input} value={local.musicCaption || ''} placeholder="My playlist" onChange={(e) => set({ musicCaption: e.target.value })} />
+          <Field name="Playlist caption" note="Its headline in the Links list. Cleared, it reads My playlist.">
+            <input className={input} value={local.musicCaption || 'My playlist'} placeholder="My playlist" onChange={(e) => set({ musicCaption: e.target.value })} />
           </Field>
         </div>
         {local.spotifyLink && <p className={hint}>Constellation: {CONSTELLATIONS.music?.name || 'Music'} (fixed for the player).</p>}

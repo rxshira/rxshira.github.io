@@ -13,7 +13,9 @@ export type LinkMode =
   /** This kind of entry never shows a link. */
   | 'never';
 
-const FactsEditor = ({ facts, fallback, onChange }: { facts: Fact[]; fallback: Fact[]; onChange: (f: Fact[]) => void }) => {
+const FactsEditor = ({ facts, isDefault, onChange, onReset }: {
+  facts: Fact[]; isDefault: boolean; onChange: (f: Fact[]) => void; onReset: (() => void) | null;
+}) => {
   const setAt = (i: number, patch: Partial<Fact>) => onChange(facts.map((f, j) => (j === i ? { ...f, ...patch } : f)));
   const move = (from: number, to: number) => {
     const next = [...facts];
@@ -25,19 +27,9 @@ const FactsEditor = ({ facts, fallback, onChange }: { facts: Fact[]; fallback: F
     <div className="space-y-2">
       <div>
         <span className={labelText}>Facts</span>
-        <p className={hint}>Big label and value pairs in the detail panel, like "Max altitude / 1400 ft". Up to {MAX_FACTS}.</p>
+        <p className={hint}>Label and value pairs in the detail panel, like "Max altitude / 1400 ft". Up to {MAX_FACTS}.{isDefault && facts.length > 0 ? ' Filled in from your original content; edit them freely.' : ''}</p>
       </div>
-      {facts.length === 0 && fallback.length > 0 && (
-        <div className="rounded-lg border border-dashed border-edge px-3.5 py-3 space-y-2">
-          <p className={hint}>Showing automatically:</p>
-          <dl className="flex flex-wrap gap-x-6 gap-y-1">
-            {fallback.map((f, i) => (
-              <div key={i}><dt className="text-[13px] text-muted">{f.k}</dt><dd className="text-[16px] text-soft">{f.v}</dd></div>
-            ))}
-          </dl>
-          <button type="button" className={btnLink} onClick={() => onChange(fallback.map((f) => ({ ...f })))}>Edit these</button>
-        </div>
-      )}
+      {facts.length === 0 && <p className="text-[15px] text-muted">No facts: the detail panel shows none.</p>}
       {facts.map((f, i) => (
         <div key={i} className="flex items-start gap-1.5">
           <ReorderControls index={i} total={facts.length} onMove={move} what="fact" />
@@ -51,14 +43,14 @@ const FactsEditor = ({ facts, fallback, onChange }: { facts: Fact[]; fallback: F
             onClick={() => onChange(facts.filter((_, j) => j !== i))}><X className="w-4 h-4" /></button>
         </div>
       ))}
-      {facts.length < MAX_FACTS && (
-        <button type="button" className={btnLink} onClick={() => onChange([...facts, emptyFact()])}>
-          <Plus className="w-4 h-4" /> Add a fact
-        </button>
-      )}
-      {facts.length > 0 && fallback.length > 0 && (
-        <p className={hint}>Remove all rows to go back to the automatic facts.</p>
-      )}
+      <div className="flex flex-wrap gap-x-5">
+        {facts.length < MAX_FACTS && (
+          <button type="button" className={btnLink} onClick={() => onChange([...facts, emptyFact()])}>
+            <Plus className="w-4 h-4" /> Add a fact
+          </button>
+        )}
+        {onReset && <button type="button" className={btnLink} onClick={onReset}>Reset to the original facts</button>}
+      </div>
     </div>
   );
 };
@@ -78,15 +70,15 @@ export const DisplayEditor = ({ display, onChange, preview, linkMode }: {
   const fb = preview?.fallback;
   return (
     <Section title="How it shows on the site"
-      note="Leave a field blank to use what's shown in grey (that's what the site shows now).">
+      note="These fields are exactly what the site shows. Edit any of them; the preview updates as you type.">
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
         <div className="space-y-5 min-w-0">
           <div className="grid gap-4 sm:grid-cols-2">
             <Field name="Short title" note="The name in the topic lists.">
-              <input className={input} value={d.short || ''} placeholder={fb?.title || ''} onChange={(e) => set({ short: e.target.value })} />
+              <input className={input} value={d.short ?? fb?.title ?? ''} placeholder={fb?.title || 'Required: falls back to the full name'} onChange={(e) => set({ short: e.target.value })} />
             </Field>
             <Field name="Hover headline" note="One line, shown on hover.">
-              <input className={input} value={d.meta || ''} placeholder={fb?.meta || ''} onChange={(e) => set({ meta: e.target.value })} />
+              <input className={input} value={d.meta ?? fb?.meta ?? ''} placeholder={fb?.meta || ''} onChange={(e) => set({ meta: e.target.value })} />
             </Field>
           </div>
           <div className="space-y-1.5">
@@ -94,11 +86,13 @@ export const DisplayEditor = ({ display, onChange, preview, linkMode }: {
             <SkyPicker value={d.sky} auto={fb?.sky || 'orchestrator'} onChange={(sky) => set({ sky })} />
             <p className={hint}>Drawn on hover and when the entry is open. Automatic keeps the one shown under it.</p>
           </div>
-          <FactsEditor facts={d.facts || []} fallback={fb?.facts || []} onChange={(facts) => set({ facts })} />
+          <FactsEditor facts={d.facts ?? fb?.facts ?? []} isDefault={!Array.isArray(d.facts)}
+            onChange={(facts) => set({ facts })}
+            onReset={Array.isArray(d.facts) && (fb?.facts?.length ?? 0) > 0 ? () => { const next = { ...d }; delete next.facts; onChange(next); } : null} />
           {linkMode !== 'never' && (
             <Field name="Link text"
               note={linkMode === 'url' ? 'The underlined link at the end of the detail panel.' : 'Add a link above and it shows with this text.'}>
-              <input className={input} value={d.linkLabel || ''} placeholder={fb?.link || 'Open link'}
+              <input className={input} value={d.linkLabel ?? fb?.link ?? ''} placeholder={fb?.link || 'Open link'}
                 onChange={(e) => set({ linkLabel: e.target.value })} />
             </Field>
           )}

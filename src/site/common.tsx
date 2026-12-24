@@ -1,7 +1,7 @@
 import type { CSSProperties, FocusEvent, PointerEvent as RPointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useData } from '../context/DataContext';
-import { DEFAULT_TAGLINE, type Entry } from '../lib/entries';
+import { DEFAULT_GITHUB, DEFAULT_TAGLINE, type Entry } from '../lib/entries';
 import { safeHref, safeImageSrc, safeMailto } from '../lib/safeUrl';
 import { S } from './util';
 
@@ -39,34 +39,34 @@ export const CloseX = ({ onClick, dataClose }: { onClick: () => void; dataClose?
   </button>
 );
 
-/** Portrait, name, tagline and the page/contact nav, shared by both pages. */
+/** Portrait, name and tagline (Resume page only) plus the page/contact nav, shared by both pages. */
 export const SiteHeader = ({ current }: { current: 'resume' | 'about' }) => {
   const { settings } = useData();
   const name = settings.name?.trim() || 'Shira Rubin';
-  const tagline = settings.tagline?.trim() || DEFAULT_TAGLINE;
+  const tagline = (settings.tagline ?? DEFAULT_TAGLINE).trim();
   const portrait = safeImageSrc(settings.heroImage) || '/images/portrait.webp';
   const email = safeMailto(settings.emails?.[0]);
   const linkedin = safeHref(settings.linkedin);
-  const github = safeHref(settings.github) || 'https://github.com/rxshira';
+  const github = safeHref(settings.github ?? DEFAULT_GITHUB);
   const x = safeHref(settings.xcom);
   const navA: CSSProperties = { padding: '9px 0' };
   return (
-    <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px 24px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+    <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: current === 'about' ? 'flex-end' : 'space-between', gap: '12px 24px' }}>
+      {current !== 'about' && <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
         <Link className="face" to="/about" aria-label="About me" style={{ flex: '0 0 auto', display: 'block', lineHeight: 0, borderRadius: '50%' }}>
           <img src={portrait} alt={name} width={92} height={92} style={{ width: 'clamp(68px, 11vh, 92px)', height: 'clamp(68px, 11vh, 92px)', borderRadius: '50%', objectFit: 'cover' }} />
         </Link>
         <div>
           <h1 style={{ margin: 0, fontSize: 'clamp(32px, 5vh, 42px)', fontWeight: 500, lineHeight: 1.05, letterSpacing: '-0.035em' }}>{name}</h1>
-          <p style={{ margin: '6px 0 0', fontSize: 16, lineHeight: 1.35, color: '#C3C5CD' }}>{tagline}</p>
+          {tagline && <p style={{ margin: '6px 0 0', fontSize: 16, lineHeight: 1.35, color: '#C3C5CD' }}>{tagline}</p>}
         </div>
-      </div>
+      </div>}
       <nav aria-label="Pages and contact" style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', fontSize: 17 }}>
         <Link to="/" aria-current={current === 'resume' ? 'page' : undefined} style={navA}>Resume</Link>
         <Link to="/about" aria-current={current === 'about' ? 'page' : undefined} style={navA}>About me</Link>
         {email && <a href={email} style={navA}>Email</a>}
         {linkedin && <a href={linkedin} style={navA}>LinkedIn</a>}
-        <a href={github} style={navA}>GitHub</a>
+        {github && <a href={github} style={navA}>GitHub</a>}
         {x && <a href={x} style={navA}>X</a>}
       </nav>
     </header>

@@ -69,7 +69,7 @@ const cleanDisplay = (d: EntryDisplay | undefined): EntryDisplay | undefined => 
   if (short) out.short = short;
   if (meta) out.meta = meta;
   if (d.sky) out.sky = d.sky;
-  if (facts.length) out.facts = facts;
+  if (Array.isArray(d.facts)) out.facts = facts;
   if (linkLabel) out.linkLabel = linkLabel;
   return Object.keys(out).length ? out : undefined;
 };
