@@ -32,4 +32,3 @@ export const btnIcon =
 export const danger = 'text-[#E58C8C] hover:text-[#F3B0B0]';
 
 /** A list row (one entry). */
-export const row = 'flex items-center gap-2 border-b border-line py-2 min-h-[64px]';

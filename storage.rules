@@ -23,9 +23,17 @@ service firebase.storage {
     // Carpool offer letters: the carpool is closed (Dec 2026), so only the
     // admin can read or delete them (covered by the rule below).
 
+    // Uploads (admin only) must be an image or a PDF under 10 MB, so a hijacked
+    // session can't park HTML/SVG/script files on the project's storage domain.
+    function validUpload() {
+      return request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|gif|webp|avif)|application/pdf');
+    }
+
     // Everything else is closed (admin only).
     match /{allPaths=**} {
-      allow read, write: if isAdmin();
+      allow read, delete: if isAdmin();
+      allow create, update: if isAdmin() && validUpload();
     }
   }
 }

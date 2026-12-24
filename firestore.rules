@@ -25,13 +25,68 @@ service cloud.firestore {
       return ['projects', 'work', 'research', 'courses', 'awards', 'volunteering', 'teaching', 'settings'];
     }
 
+    // Keys the admin UI keeps in `settings` (SiteSettings in src/data/settings.ts),
+    // plus 'aboutMe', a legacy field still present in the live document. Saves write
+    // the whole settings map back (stored keys + changes), so every key already in
+    // the live doc must be listed here or settings saves will be refused.
+    function settingsKeys() {
+      return ['name', 'headline1', 'headline2', 'tagline', 'linkedin', 'github', 'xcom',
+              'emails', 'lastUpdated', 'spotifyLink', 'musicCaption', 'primaryColor',
+              'colorHistory', 'heroImage', 'aboutImage', 'aboutMarkdown', 'aboutMe',
+              'aboutLinks'];
+    }
+
+    // Short text settings (names, URLs, colours): strings of bounded length.
+    function shortStr(s, k) {
+      return !(k in s) || (s[k] is string && s[k].size() <= 2000);
+    }
+
+    // Text that may hold an uploaded image (data: URL) or long prose.
+    function longStr(s, k) {
+      return !(k in s) || (s[k] is string && s[k].size() <= 600000);
+    }
+
+    function smallList(s, k) {
+      return !(k in s) || (s[k] is list && s[k].size() <= 100);
+    }
+
+    function validSettings(s) {
+      return s is map
+        && s.keys().hasOnly(settingsKeys())
+        && shortStr(s, 'name') && shortStr(s, 'headline1') && shortStr(s, 'headline2')
+        && shortStr(s, 'tagline') && shortStr(s, 'linkedin') && shortStr(s, 'github')
+        && shortStr(s, 'xcom') && shortStr(s, 'lastUpdated') && shortStr(s, 'spotifyLink')
+        && shortStr(s, 'musicCaption') && shortStr(s, 'primaryColor')
+        && longStr(s, 'heroImage') && longStr(s, 'aboutImage')
+        && longStr(s, 'aboutMarkdown') && longStr(s, 'aboutMe')
+        && smallList(s, 'emails') && smallList(s, 'colorHistory') && smallList(s, 'aboutLinks');
+    }
+
+    // Shape check for the fields a write changes: content lists stay lists (of a sane
+    // length) and settings stays a map of known, correctly typed fields. Only changed
+    // fields are checked, so an unrelated save never fails on old data.
+    function validContentChange(data, changed) {
+      return changed.hasOnly(siteContentKeys())
+        && (!changed.hasAny(['settings']) || validSettings(data.settings))
+        && (!changed.hasAny(['projects']) || (data.projects is list && data.projects.size() <= 500))
+        && (!changed.hasAny(['work']) || (data.work is list && data.work.size() <= 500))
+        && (!changed.hasAny(['research']) || (data.research is list && data.research.size() <= 500))
+        && (!changed.hasAny(['courses']) || (data.courses is list && data.courses.size() <= 500))
+        && (!changed.hasAny(['awards']) || (data.awards is list && data.awards.size() <= 500))
+        && (!changed.hasAny(['volunteering']) || (data.volunteering is list && data.volunteering.size() <= 500))
+        && (!changed.hasAny(['teaching']) || (data.teaching is list && data.teaching.size() <= 500));
+    }
+
     // ---- Personal website content: anyone can read, only the admin can change it.
-    match /site/{docId} {
+    // Only site/content exists; any other document under site/ is closed.
+    match /site/content {
       allow read: if true;
       // Admin may only touch known content fields; the doc can never be deleted.
-      allow create: if isAdmin() && request.resource.data.keys().hasOnly(siteContentKeys());
+      allow create: if isAdmin()
+        && validContentChange(request.resource.data, request.resource.data.keys().toSet());
       allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(siteContentKeys());
+        && validContentChange(request.resource.data,
+             request.resource.data.diff(resource.data).affectedKeys());
       allow delete: if false;
     }
 

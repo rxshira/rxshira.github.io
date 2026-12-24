@@ -1,20 +1,24 @@
 import { useEffect, lazy, Suspense } from 'react';
-import { HashRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { HashRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import MeteorCursor from './components/MeteorCursor';
 import ErrorBoundary from './components/ErrorBoundary';
 import ResumePage from './site/ResumePage';
+// About is a few KB and shares everything else with the homepage; bundling it saves a
+// round trip before its photo (the LCP element) can even be discovered.
+import AboutPage from './site/AboutPage';
 
 // Secondary routes load on demand so the homepage doesn't download the admin panel,
 // the carpool demo and friends up front. Only AuthLayout routes load Firebase Auth.
-const AboutPage = lazy(() => import('./site/AboutPage'));
 const Login = lazy(() => import('./pages/Login'));
 const Admin = lazy(() => import('./pages/Admin'));
 const CarpoolClosed = lazy(() => import('./carpool/CarpoolClosed'));
 const AuthLayout = lazy(() => import('./components/AuthLayout'));
 
-// The cursor trail only makes sense with a mouse; skip it on touch devices.
-const hasFinePointer =
-  typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+// The cursor trail only makes sense with a mouse; skip it on touch devices, and for
+// visitors who asked their system for reduced motion.
+const showCursorTrail =
+  typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+  !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const ScrollToTop = () => {
   const { pathname } = useLocation();
@@ -45,7 +49,7 @@ const AppContent = () => {
 
   return (
     <div className="min-h-screen bg-night text-ink font-grotesk antialiased relative overflow-x-hidden">
-      {hasFinePointer && <MeteorCursor />}
+      {showCursorTrail && <MeteorCursor />}
 
       {/* Keyed by path so navigating away from a broken page clears the error. */}
       <ErrorBoundary key={location.pathname}>
@@ -62,6 +66,7 @@ const AppContent = () => {
           <Route path="/admin/login" element={<Login />} />
           <Route path="/admin" element={<Admin />} />
         </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
       </ErrorBoundary>

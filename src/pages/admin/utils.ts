@@ -56,7 +56,7 @@ export const resizeImage = (file: File, maxSize: number, quality: number): Promi
   });
 
 /** Trimmed display fields with empty ones dropped; undefined when nothing is set. */
-export const cleanDisplay = (d: EntryDisplay | undefined): EntryDisplay | undefined => {
+const cleanDisplay = (d: EntryDisplay | undefined): EntryDisplay | undefined => {
   if (!d) return undefined;
   const out: EntryDisplay = {};
   const short = d.short?.trim();

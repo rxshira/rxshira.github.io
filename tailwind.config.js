@@ -17,17 +17,12 @@ export default {
         'dim': '#8B8F9C',     // idle star icons, inactive topics
         'edge': '#7B7F8D',    // input borders, link underlines
         'line': '#3F424E',    // section rules / dividers
-        'bg': '#000000',
         'white': '#ffffff',
         'pink': 'var(--pink)',
-        'hot-pink': '#ff3399',
         'text-gray': '#b0b0b0',
-        'dark-gray': '#0a0a0a',
       },
       fontFamily: {
         'grotesk': ['"Schibsted Grotesk"', 'system-ui', 'sans-serif'],
-        'display': ['"Space Grotesk"', 'sans-serif'],
-        'body': ['"Space Grotesk"', 'sans-serif'],
         'sans': ['"Schibsted Grotesk"', 'system-ui', 'sans-serif'],
       },
     },

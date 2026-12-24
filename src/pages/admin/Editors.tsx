@@ -3,7 +3,7 @@ import { X, Image as ImageIcon } from 'lucide-react';
 import type { Project, Award, Volunteering, Teaching } from '../../context/DataContext';
 import type { EntryDisplay } from '../../lib/entries';
 import { safeImageSrc } from '../../lib/safeUrl';
-import { EditorBanner, Field, Section, StarIcon } from './ui';
+import { EditorBanner, Field, ListInput, Section, StarIcon } from './ui';
 import { DisplayEditor } from './DisplayEditor';
 import { input, textarea, hint, btnPrimary, btnSecondary, btnIcon, btnLink, labelText } from './styles';
 import { byteSize, type EntryPreview } from './utils';
@@ -83,8 +83,7 @@ export const ProjectEditor = ({ item: it, isNew, set, onSave, onClose, saving, l
           <textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} />
         </Field>
         <Field name="Tags" note="Comma separated.">
-          <input className={input} value={(it.techStack || []).join(', ')}
-            onChange={(e) => set({ techStack: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })} />
+          <ListInput className={input} value={it.techStack || []} onChange={(techStack) => set({ techStack })} />
         </Field>
         <div className="space-y-1.5">
           <span className={labelText}>Links</span>

@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from 'react';
 
-export interface MapMarker {
+interface MapMarker {
   id: string;
   lat: number;
   lng: number;

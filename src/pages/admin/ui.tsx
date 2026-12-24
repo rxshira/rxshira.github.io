@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronUp, ChevronDown, AlertTriangle } from 'lucide-react';
 import { btnIcon, hint, labelText } from './styles';
 
@@ -92,3 +92,21 @@ export const Section = ({ title, note, children }: { title: string; note?: React
 export const Empty = ({ children }: { children: ReactNode }) => (
   <p className="border-t border-line py-10 text-center text-[16px] text-muted">{children}</p>
 );
+
+const splitList = (text: string) => text.split(',').map((s) => s.trim()).filter(Boolean);
+
+/**
+ * A comma-separated list in one text box. Keeps what is typed (so a trailing comma or
+ * space isn't eaten mid-typing) and reports the parsed list.
+ */
+export const ListInput = ({ value, onChange, className, ...rest }: {
+  value: string[]; onChange: (list: string[]) => void; className?: string; placeholder?: string; 'aria-label'?: string;
+}) => {
+  const [text, setText] = useState(() => value.join(', '));
+  // Follow outside changes (discard, a different entry) without fighting the typing.
+  const shown = splitList(text).join('\u0000') === value.join('\u0000') ? text : value.join(', ');
+  return (
+    <input {...rest} className={className} value={shown}
+      onChange={(e) => { setText(e.target.value); onChange(splitList(e.target.value)); }} />
+  );
+};

@@ -179,11 +179,11 @@ const fromAward = (a: WithDisplay<Award>): Draft => withDisplay({
 }, a.display);
 
 const fromVolunteering = (v: WithDisplay<Volunteering>): Draft => withDisplay({
-  topic: 'Leadership', full: v.title, org: v.role || v.organization || '',
+  topic: 'Leadership', full: v.title, org: v.organization || v.role || '',
   body: [v.timeline, v.description, ...(v.achievements || [])].filter(Boolean).join('. '),
   tags: '', url: safeHref(v.link || '') || '', featured: false, player: '',
   source: { list: 'volunteering', id: v.id }, seed: `volunteering:${v.id}`,
-  defaultMeta: v.role || v.organization || '', defaultFacts: [], defaultLink: 'Visit website',
+  defaultMeta: v.organization || v.role || '', defaultFacts: [], defaultLink: 'Visit website',
 }, v.display);
 
 /** Give every draft a unique key and a constellation (set, designed, or picked). */

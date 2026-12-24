@@ -28,13 +28,14 @@ const MeteorCursor = () => {
     const glow =
       getComputedStyle(document.documentElement).getPropertyValue('--pink').trim() || '#ff006e';
 
-    let trail: TrailPoint[] = [];
+    const trail: TrailPoint[] = [];
     let raf = 0;
     let lastX = NaN;
     let lastY = NaN;
 
     const resize = () => {
-      const dpr = window.devicePixelRatio || 1;
+      // Capped at 2: a full-window canvas at 3x is 2.25x the pixels for no visible gain.
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
       canvas.width = window.innerWidth * dpr;
       canvas.height = window.innerHeight * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -60,9 +61,11 @@ const MeteorCursor = () => {
     };
 
     const tick = () => {
-      trail = trail
-        .map((p) => ({ ...p, age: p.age + 1 }))
-        .filter((p) => p.age < MAX_AGE);
+      // Age in place (no per-frame allocations); points are newest-first, so the
+      // expired ones are always at the end.
+      let n = 0;
+      for (const p of trail) if (++p.age < MAX_AGE) trail[n++] = p;
+      trail.length = n;
       draw();
       raf = trail.length > 0 ? requestAnimationFrame(tick) : 0;
     };

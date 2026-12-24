@@ -44,7 +44,7 @@ export const SiteHeader = ({ current }: { current: 'resume' | 'about' }) => {
   const { settings } = useData();
   const name = settings.name?.trim() || 'Shira Rubin';
   const tagline = settings.tagline?.trim() || DEFAULT_TAGLINE;
-  const portrait = safeImageSrc(settings.heroImage) || '/images/portrait.jpg';
+  const portrait = safeImageSrc(settings.heroImage) || '/images/portrait.webp';
   const email = safeMailto(settings.emails?.[0]);
   const linkedin = safeHref(settings.linkedin);
   const github = safeHref(settings.github) || 'https://github.com/rxshira';
@@ -54,7 +54,7 @@ export const SiteHeader = ({ current }: { current: 'resume' | 'about' }) => {
     <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px 24px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
         <Link className="face" to="/about" aria-label="About me" style={{ flex: '0 0 auto', display: 'block', lineHeight: 0, borderRadius: '50%' }}>
-          <img src={portrait} alt={name} style={{ width: 'clamp(68px, 11vh, 92px)', height: 'clamp(68px, 11vh, 92px)', borderRadius: '50%', objectFit: 'cover' }} />
+          <img src={portrait} alt={name} width={92} height={92} style={{ width: 'clamp(68px, 11vh, 92px)', height: 'clamp(68px, 11vh, 92px)', borderRadius: '50%', objectFit: 'cover' }} />
         </Link>
         <div>
           <h1 style={{ margin: 0, fontSize: 'clamp(32px, 5vh, 42px)', fontWeight: 500, lineHeight: 1.05, letterSpacing: '-0.035em' }}>{name}</h1>
@@ -75,7 +75,7 @@ export const SiteHeader = ({ current }: { current: 'resume' | 'about' }) => {
 
 /** The opened entry: heading, org, body, facts, tags, link, and (About) the Spotify player. */
 export const EntryDetail = ({ cur, tags, newTab }: { cur: Entry; tags: boolean; newTab: boolean }) => (
-  <div className="thin" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto' }}>
+  <div className="thin" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', overflowWrap: 'anywhere' }}>
     <h2 style={{ ...S.h2big, textWrap: 'balance' } as CSSProperties}>{cur.full}</h2>
     {cur.org && <p style={{ margin: '6px 0 0', fontSize: 17, color: '#AEB0B8' }}>{cur.org}</p>}
     {cur.body && <p className="body" style={{ margin: '14px 0 0', fontSize: 16, lineHeight: 1.48 }}>{cur.body}</p>}
@@ -90,7 +90,7 @@ export const EntryDetail = ({ cur, tags, newTab }: { cur: Entry; tags: boolean; 
       </dl>
     )}
     {cur.player && (
-      <iframe className="player" src={cur.player} title={`${cur.full} player`} loading="lazy"
+      <iframe className="player" src={cur.player} title={`${cur.full} player`} loading="lazy" referrerPolicy="strict-origin-when-cross-origin"
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" style={{ marginTop: cur.body || cur.facts.length ? 16 : 14 }} />
     )}
     {tags && cur.tags && <p style={{ margin: '12px 0 0', fontSize: 15, lineHeight: 1.4, color: '#AEB0B8' }}>{cur.tags}</p>}

@@ -5,8 +5,8 @@ import { awards as initialAwards, Award } from '../data/awards';
 import { volunteering as initialVolunteering, Volunteering } from '../data/volunteering';
 import { teaching as initialTeaching, Teaching } from '../data/teaching';
 import { settings as initialSettings, SiteSettings } from '../data/settings';
-import { doc, onSnapshot, runTransaction, DocumentData } from 'firebase/firestore';
-import { db, isConfigValid } from '../lib/firebase';
+import type { DocumentData } from 'firebase/firestore';
+import { hasFirebaseConfig as isConfigValid } from '../lib/firebaseConfig';
 import {
   SaveError, keyOf, moveByKey, sameContent, approxDocBytes, DOC_SAFE_BYTES,
   normalizeList, dedupeByKey, fixProject, fixVolunteering, fixPlain, toSaveError, withTimeout,
@@ -89,6 +89,19 @@ interface DataContextType {
 }
 
 const DataContext = createContext<DataContextType | undefined>(undefined);
+
+// The Firestore SDK is loaded on demand (after the first paint), not bundled into the
+// entry chunk: the page renders cached/bundled content meanwhile, exactly as it does
+// while waiting for the database's first answer.
+type FirestoreClient = typeof import('../lib/firestoreClient');
+let firestoreClient: Promise<FirestoreClient> | null = null;
+const loadFirestore = (): Promise<FirestoreClient> => {
+  if (!firestoreClient) {
+    firestoreClient = import('../lib/firestoreClient');
+    firestoreClient.catch(() => { firestoreClient = null; }); // a failed chunk load can be retried
+  }
+  return firestoreClient;
+};
 
 const hexToRgb = (hex: string) => {
   const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
@@ -210,8 +223,34 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }, FIRST_LOAD_TIMEOUT_MS);
 
+    // A listener that errored (or an SDK chunk that failed to load) is dead; retry with backoff.
+    const retry = () => {
+      setStatus('offline');
+      setLoading(false);
+      unsub = null;
+      const delay = RESUBSCRIBE_DELAYS_MS[Math.min(attempt, RESUBSCRIBE_DELAYS_MS.length - 1)];
+      attempt += 1;
+      retryTimer = setTimeout(subscribe, delay);
+    };
+
     const subscribe = () => {
       if (disposed) return;
+      loadFirestore().then((fs) => {
+        if (disposed) return;
+        if (!fs.isConfigValid) {
+          // The SDK failed to initialise (see lib/firebase): stay on the shown content.
+          setStatus('offline');
+          setLoading(false);
+          return;
+        }
+        listen(fs);
+      }, (err) => {
+        console.error('Could not load the database client:', err);
+        if (!disposed) retry();
+      });
+    };
+
+    const listen = ({ db, doc, onSnapshot }: FirestoreClient) => {
       unsub = onSnapshot(doc(db, 'site', 'content'), (snap) => {
         attempt = 0;
         // An offline client reports "no document" from its empty cache. That says
@@ -226,14 +265,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         setLoading(false);
       }, (err) => {
-        // A listener that errored is dead; resubscribe with backoff.
         console.error('Firestore sync error:', err);
-        setStatus('offline');
-        setLoading(false);
-        unsub = null;
-        const delay = RESUBSCRIBE_DELAYS_MS[Math.min(attempt, RESUBSCRIBE_DELAYS_MS.length - 1)];
-        attempt += 1;
-        retryTimer = setTimeout(subscribe, delay);
+        retry();
       });
     };
     subscribe();
@@ -247,7 +280,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [apply]);
 
   useEffect(() => {
-    if (settings.primaryColor) {
+    if (settings.primaryColor && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(settings.primaryColor)) {
       document.documentElement.style.setProperty('--pink', settings.primaryColor);
       document.documentElement.style.setProperty('--pink-rgb', hexToRgb(settings.primaryColor));
     }
@@ -267,8 +300,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!loadedRef.current) {
       throw new SaveError('not-ready', 'Live content has not loaded from the database yet. Wait a moment (or check your connection) and retry.');
     }
-    const ref = doc(db, 'site', 'content');
     try {
+      const { db, doc, runTransaction } = await loadFirestore();
+      const ref = doc(db, 'site', 'content');
       await withTimeout(runTransaction(db, async (tx) => {
         const snap = await tx.get(ref);
         const data: DocumentData = snap.exists() ? snap.data() : {};
@@ -345,10 +379,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!found) throw new SaveError('missing', 'This entry no longer exists in the database.');
       // Auto-unstar when moving to a new section (its star belonged to the old one).
       const item = { ...found, featured: false };
+      const target = cur<Project[]>(to) || [];
+      if (target.some(p => keyOf(p) === id)) {
+        throw new SaveError('duplicate', `The other section already has an entry with the same name/id ("${id}"). Rename one of them first.`);
+      }
       return {
         [from]: source.filter(p => keyOf(p) !== id),
-        // Remove any existing copy in the target first so a re-move can't duplicate it.
-        [to]: [item, ...(cur<Project[]>(to) || []).filter(p => keyOf(p) !== id)],
+        [to]: [item, ...target],
       };
     });
   }, [mutate]);

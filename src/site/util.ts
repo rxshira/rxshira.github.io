@@ -6,8 +6,8 @@ import { createSky, type Sky, type SkyOptions, type SkyState } from './sky';
 export const S = {
   shell: { boxSizing: 'border-box', background: '#0C0D11', color: '#F1F1EE', fontFamily: "'Schibsted Grotesk', sans-serif", fontSize: 17, lineHeight: 1.4 },
   entry: { display: 'flex', alignItems: 'flex-start', gap: 14, width: '100%', appearance: 'none', background: 'none', border: 0, padding: 0, font: 'inherit', textAlign: 'left', color: '#F1F1EE', cursor: 'pointer' },
-  t: { display: 'block', fontWeight: 500, lineHeight: 1.2, letterSpacing: '-0.02em' },
-  m: { display: 'block', fontSize: 15, lineHeight: 1.3, color: '#C3C5CD' },
+  t: { display: 'block', fontWeight: 500, lineHeight: 1.2, letterSpacing: '-0.02em', overflowWrap: 'anywhere' },
+  m: { display: 'block', fontSize: 15, lineHeight: 1.3, color: '#C3C5CD', overflow: 'hidden', textOverflow: 'ellipsis' },
   topBar: { flex: '0 0 var(--top)', display: 'flex', justifyContent: 'flex-end', alignItems: 'flex-start' },
   x: { appearance: 'none', background: 'none', border: 0, width: 52, height: 52, margin: '-8px -8px 0 0', padding: 0, cursor: 'pointer', display: 'grid', placeItems: 'center' },
   stage: { position: 'relative', minWidth: 0 },

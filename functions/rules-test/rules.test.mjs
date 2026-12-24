@@ -11,7 +11,7 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where,
   getDocs, serverTimestamp,
 } from "firebase/firestore";
-import {ref, uploadBytes} from "firebase/storage";
+import {ref, uploadBytes, getBytes} from "firebase/storage";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const ADMIN_UID = "GXPa6y5Nt1aQYz4IZhOzRpIalxG2";
@@ -69,11 +69,53 @@ test("site content: public read, admin write", async () => {
   const cmu = env.authenticatedContext("cmu", {
     email: "shirar@andrew.cmu.edu", email_verified: true,
   }).firestore();
-  await assertSucceeds(setDoc(doc(cmu, "site/content"), {settings: {a: 1}}, {merge: true}));
+  await assertSucceeds(setDoc(doc(cmu, "site/content"), {settings: {name: "a"}}, {merge: true}));
   const unverified = env.authenticatedContext("cmu2", {
     email: "shirar@andrew.cmu.edu", email_verified: false,
   }).firestore();
-  await assertFails(setDoc(doc(unverified, "site/content"), {settings: {a: 2}}, {merge: true}));
+  await assertFails(setDoc(doc(unverified, "site/content"), {settings: {name: "b"}}, {merge: true}));
+});
+
+test("site content: shape limits on what the admin can write", async () => {
+  const ref = doc(admin(), "site/content");
+  // Lists must stay lists, settings must stay a map of known, typed fields.
+  await assertFails(setDoc(ref, {projects: "oops"}, {merge: true}));
+  await assertFails(setDoc(ref, {projects: {a: 1}}, {merge: true}));
+  await assertFails(setDoc(ref, {settings: "oops"}, {merge: true}));
+  await assertFails(setDoc(ref, {settings: {evil: "x"}}, {merge: true}));
+  await assertFails(setDoc(ref, {settings: {name: 5}}, {merge: true}));
+  await assertFails(setDoc(ref, {settings: {linkedin: "x".repeat(2001)}}, {merge: true}));
+  await assertFails(setDoc(ref, {settings: {aboutLinks: "x"}}, {merge: true}));
+  await assertFails(setDoc(ref, {projects: Array.from({length: 501}, (_, i) => ({id: String(i)}))}, {merge: true}));
+  // What the admin UI really writes is accepted, including the legacy aboutMe field
+  // and an uploaded image as a data: URL.
+  await assertSucceeds(setDoc(ref, {settings: {
+    name: "Shira", tagline: "t", linkedin: "https://linkedin.com/in/x", github: "https://github.com/x",
+    xcom: "https://x.com/x", emails: ["a@b.c"], spotifyLink: "https://open.spotify.com/embed/playlist/1",
+    primaryColor: "#ff006e", colorHistory: ["#ff006e"], aboutMe: "old", aboutMarkdown: "hi",
+    heroImage: "data:image/jpeg;base64," + "A".repeat(200000), aboutLinks: [{label: "x", url: "https://y.z"}],
+  }}, {merge: true}));
+  await assertSucceeds(setDoc(ref, {projects: [{id: "a", title: "A"}], courses: []}, {merge: true}));
+});
+
+test("site content: unrelated saves still work when stored settings hold odd data", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "site/content"), {settings: {unknownLegacy: 1}, projects: []});
+  });
+  await assertSucceeds(setDoc(doc(admin(), "site/content"), {projects: [{id: "a"}]}, {merge: true}));
+  // ...but a settings save must clean it up first.
+  await assertFails(setDoc(doc(admin(), "site/content"), {settings: {name: "x"}}, {merge: true}));
+});
+
+test("site: only site/content exists; other docs are closed", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), "site/other"), {secret: 1});
+  });
+  await assertFails(getDoc(doc(anon(), "site/other")));
+  await assertFails(getDoc(doc(admin(), "site/other")));
+  await assertFails(setDoc(doc(admin(), "site/new"), {projects: []}));
+  await assertFails(getDoc(doc(anon(), "random/doc")));
+  await assertFails(setDoc(doc(admin(), "random/doc"), {a: 1}));
 });
 
 test("carpool is closed: signed-in users can't read or write anything", async () => {
@@ -102,9 +144,19 @@ test("carpool is closed: admin can still read and clean up", async () => {
   await assertSucceeds(deleteDoc(doc(admin(), "carpool_users/alice")));
 });
 
-test("storage: offer letters are admin-only", async () => {
+test("storage: admin-only, images/PDFs under 10 MB", async () => {
   const bytes = new Uint8Array([1, 2, 3]);
   const meta = {contentType: "image/png"};
+  const adminStorage = () => env.authenticatedContext(ADMIN_UID).storage();
   await assertFails(uploadBytes(ref(env.authenticatedContext("alice").storage(), "offers/alice/a.png"), bytes, meta));
-  await assertSucceeds(uploadBytes(ref(env.authenticatedContext(ADMIN_UID).storage(), "offers/alice/a.png"), bytes, meta));
+  await assertFails(uploadBytes(ref(env.unauthenticatedContext().storage(), "x/a.png"), bytes, meta));
+  await assertSucceeds(uploadBytes(ref(adminStorage(), "offers/alice/a.png"), bytes, meta));
+  await assertSucceeds(uploadBytes(ref(adminStorage(), "offers/alice/a.pdf"), bytes, {contentType: "application/pdf"}));
+  // No HTML/SVG/script on the storage domain, even from the admin.
+  await assertFails(uploadBytes(ref(adminStorage(), "x/a.html"), bytes, {contentType: "text/html"}));
+  await assertFails(uploadBytes(ref(adminStorage(), "x/a.svg"), bytes, {contentType: "image/svg+xml"}));
+  await assertFails(uploadBytes(ref(adminStorage(), "x/big.png"), new Uint8Array(10 * 1024 * 1024 + 1), meta));
+  await assertFails(getBytes(ref(env.authenticatedContext("alice").storage(), "offers/alice/a.png")));
+  await assertFails(getBytes(ref(env.unauthenticatedContext().storage(), "offers/alice/a.png")));
+  await assertSucceeds(getBytes(ref(adminStorage(), "offers/alice/a.png")));
 });

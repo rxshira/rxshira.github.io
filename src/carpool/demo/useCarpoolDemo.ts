@@ -52,7 +52,7 @@ let logCounter = 0;
 const log = (s: State, user_name: string, action: string, details: string, type: DemoLog['type']): DemoLog[] =>
   [{ id: `log_local_${++logCounter}`, user_name, action, details, type, created_at: new Date() }, ...s.logs];
 
-export const meAsUser = (s: Pick<State, 'profile' | 'myStatus' | 'myRejectionReasons'>): DemoUser => ({
+const meAsUser = (s: Pick<State, 'profile' | 'myStatus' | 'myRejectionReasons'>): DemoUser => ({
   id: ME_ID,
   full_name: s.profile.full_name || 'You',
   email: 'you@example.com',

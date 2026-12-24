@@ -3,7 +3,7 @@ import { Plus, Trash2, Image as ImageIcon } from 'lucide-react';
 import type { SiteSettings } from '../../context/DataContext';
 import { CONSTELLATIONS, DEFAULT_TAGLINE } from '../../lib/entries';
 import { cssImage } from '../../lib/safeUrl';
-import { Banner, Field, PageHead, ReorderControls, Section } from './ui';
+import { Banner, Field, ListInput, PageHead, ReorderControls, Section } from './ui';
 import { SkyPicker, SkyThumb, PreviewCard } from './Sky';
 import { input, textarea, hint, labelText, btnPrimary, btnSecondary, btnLink, btnIcon, danger } from './styles';
 import { byteSize, previewAboutLink } from './utils';
@@ -129,8 +129,7 @@ export const SettingsPanel = ({ local, setLocal, dirty, changedElsewhere, saving
 
       <Section title="Contact links" note="Shown in the header on every page.">
         <Field name="Emails" note="Comma separated. The first one is the header's Email link.">
-          <input className={input} value={(local.emails || []).join(', ')}
-            onChange={(e) => set({ emails: e.target.value.split(',').map((s) => s.trim()).filter(Boolean) })} />
+          <ListInput className={input} value={local.emails || []} onChange={(emails) => set({ emails })} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field name="LinkedIn URL"><input className={input} value={local.linkedin || ''} onChange={(e) => set({ linkedin: e.target.value })} /></Field>
@@ -145,8 +144,8 @@ export const SettingsPanel = ({ local, setLocal, dirty, changedElsewhere, saving
             onChange={(e) => set({ aboutMarkdown: e.target.value })}
             placeholder="A few lines is plenty: what you're into, what you're learning…" />
         </Field>
-        <PhotoField title="About photo" value={local.aboutImage} removeText="Remove (use the portrait)"
-          note="The photo under the About text. If none is set, the portrait is used."
+        <PhotoField title="About photo" value={local.aboutImage} removeText="Remove (use the default photo)"
+          note="The photo under the About text. If none is set, the built-in photo (with the parrots) is used."
           onPick={(f) => onImage(f, (url) => set({ aboutImage: url }))} onRemove={() => set({ aboutImage: '' })} />
 
         <div className="space-y-2">

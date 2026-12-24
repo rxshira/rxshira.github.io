@@ -65,7 +65,7 @@ export interface DemoProfile {
 }
 
 /** 555 Bailey Ave, as used by the real map (LeafletMap's IBM marker). */
-export const IBM_SVL = { lat: 37.2144, lng: -121.7825 };
+const IBM_SVL = { lat: 37.2144, lng: -121.7825 };
 
 export const ME_ID = 'demo_me';
 
@@ -149,8 +149,8 @@ const encodeValue = (value: number) => {
   return out + String.fromCharCode(v + 63);
 };
 
-/** Precision-5 polyline encoder (inverse of geoService's decodePolyline). */
-export const encodePolyline = (points: [number, number][]) => {
+/** Precision-5 polyline encoder (inverse of decodePolyline in LeafletMap). */
+const encodePolyline = (points: [number, number][]) => {
   let lat = 0, lng = 0, out = '';
   for (const [a, b] of points) {
     const la = Math.round(a * 1e5), ln = Math.round(b * 1e5);

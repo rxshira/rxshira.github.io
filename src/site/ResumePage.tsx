@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { buildTopics, type Entry, type Topic, type TopicName } from '../lib/entries';
 import { CloseX, EntryButton, EntryDetail, SiteHeader, StarIcon } from './common';
@@ -91,7 +91,12 @@ const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) 
     if (from) aim([entrySel(from.key), `[data-all="${from.topic}"]`]);
   };
   const toList = () => { show({ open: false }); aim(hover() ? '[data-find]' : '[data-close]'); };
-  const leave = () => { const was = page; show({ open: false, page: null, q: '' }); aim(`[data-all="${was}"]`); };
+  const leave = () => {
+    const was = page;
+    show({ open: false, page: null, q: '' });
+    // A topic with 4 or fewer entries has no "See more" (deep links open it anyway).
+    aim([`[data-all="${was}"]`, ...(cur ? [entrySel(cur.key)] : []), `[data-entry]`]);
+  };
   const seeAll = (name: TopicName) => {
     if (page === name && !open) { leave(); return; }
     show({ sel: inPage('', name)[0]?.key ?? sel, open: false, page: name, q: '' });
@@ -101,13 +106,22 @@ const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) 
     const hit = inPage(q, page)[0];
     show(hit && !open ? { q, sel: hit.key } : { q });
   };
-  const keys = (e: KeyboardEvent) => {
+  const keys = (e: { key: string }) => {
     if (e.key !== 'Escape') return;
     if (open && page) toList();
     else if (open) close();
     else if (page && ui.q) search('');
     else if (page) leave();
   };
+  // On the document, not the shell: Safari doesn't focus a clicked button, so after a
+  // mouse click the focus is often outside the shell and Esc would do nothing.
+  const keysRef = useRef(keys);
+  keysRef.current = keys;
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => keysRef.current(e);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   const wrap = (x: Entry, listed: boolean) => (
     <EntryButton key={x.key} entry={x}
@@ -129,7 +143,7 @@ const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) 
 
   return (
     <div className="site pg-resume">
-      <div ref={shell} className="shell" onKeyDown={keys} style={S.shell}>
+      <div ref={shell} className="shell" style={S.shell}>
         <SiteHeader current="resume" />
         <main className={'body-row bal' + (focus ? ' folded' : '')}>
           <div className="groups">
