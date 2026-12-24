@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
-import { X, Image as ImageIcon } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { Project, Award, Volunteering, Teaching } from '../../context/DataContext';
-import type { EntryDisplay } from '../../lib/entries';
-import { safeImageSrc } from '../../lib/safeUrl';
+import { projectPhotos, type EntryDisplay } from '../../lib/entries';
 import { EditorBanner, Field, ListInput, Section, StarIcon } from './ui';
 import { DisplayEditor } from './DisplayEditor';
-import { input, textarea, hint, btnPrimary, btnSecondary, btnIcon, btnLink, labelText } from './styles';
-import { byteSize, type EntryPreview } from './utils';
+import { PhotosEditor } from './PhotosEditor';
+import { input, textarea, hint, btnPrimary, btnSecondary, btnIcon, labelText } from './styles';
+import type { EntryPreview } from './utils';
 
 interface Live { changed: boolean; deleted: boolean }
 
@@ -65,10 +65,9 @@ const displaySetter = <T extends { display?: EntryDisplay }>(set: Setter<T>) =>
 
 // ---------------------------------------------------------------- Experience / Research / Projects
 
-export const ProjectEditor = ({ item: it, isNew, set, onSave, onClose, saving, live, preview, topic, moveControl, onImage }:
-  EditorProps<Project> & { topic: string; moveControl?: ReactNode; onImage: (file: File | undefined) => void }) => {
+export const ProjectEditor = ({ item: it, isNew, set, onSave, onClose, saving, live, preview, topic, moveControl, canUpload }:
+  EditorProps<Project> & { topic: string; moveControl?: ReactNode; canUpload: boolean }) => {
   const setLink = (k: 'github' | 'website' | 'video', v: string) => set({ links: { ...(it.links || {}), [k]: v } });
-  const img = safeImageSrc(it.imagePath);
   return (
     <Frame title={isNew ? `New ${topic} entry` : `Edit ${topic} entry`} onClose={onClose} onSave={onSave} saving={saving} live={live}
       headerExtra={<><FeaturedToggle on={!!it.featured} onChange={(featured) => set({ featured })} />{moveControl}</>}>
@@ -99,29 +98,15 @@ export const ProjectEditor = ({ item: it, isNew, set, onSave, onClose, saving, l
       <DisplayEditor display={it.display} onChange={displaySetter(set)} preview={preview}
         linkMode={it.links?.website || it.links?.github || it.links?.video ? 'url' : 'no-url'} />
 
+      <PhotosEditor photos={projectPhotos(it)} entryKey={it.id || it.title} canUpload={canUpload}
+        onChange={(photos) => set({ photos })} />
+
       <Section title="Other details" note="Kept with the entry, but not shown on the redesigned site.">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field name="Timeline"><input className={input} value={it.timeline || ''} onChange={(e) => set({ timeline: e.target.value })} /></Field>
           <Field name="My role"><input className={input} value={it.role || ''} onChange={(e) => set({ role: e.target.value })} /></Field>
           <Field name="Achievement"><input className={input} value={it.achievement || ''} onChange={(e) => set({ achievement: e.target.value })} /></Field>
           <Field name="Collaborator"><input className={input} value={it.collaborator || ''} onChange={(e) => set({ collaborator: e.target.value })} /></Field>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-4 sm:items-center">
-          <div className="w-28 h-20 shrink-0 rounded-lg border border-line bg-panel flex items-center justify-center overflow-hidden">
-            {img ? <img src={img} className="w-full h-full object-cover" alt="Entry image" /> : <ImageIcon className="w-6 h-6 text-dim" aria-hidden="true" />}
-          </div>
-          <div className="flex-1 space-y-2 min-w-0">
-            <div className="flex flex-wrap items-center gap-x-5">
-              <label className={`${btnLink} cursor-pointer`}>
-                Upload image
-                <input type="file" accept="image/*" className="sr-only" onChange={(e) => { onImage(e.target.files?.[0]); e.target.value = ''; }} />
-              </label>
-              {it.imagePath && <button type="button" onClick={() => set({ imagePath: '' })} className={btnLink}>Remove image</button>}
-            </div>
-            <input className={input} aria-label="Image file name or URL"
-              value={it.imagePath?.startsWith('data:') ? `(uploaded image, ${byteSize(it.imagePath)} KB)` : (it.imagePath || '')}
-              readOnly={it.imagePath?.startsWith('data:')} onChange={(e) => set({ imagePath: e.target.value })} placeholder="…or image file name / URL" />
-          </div>
         </div>
       </Section>
     </Frame>

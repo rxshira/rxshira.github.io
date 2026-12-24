@@ -45,6 +45,31 @@
     "topic": "Research",
     "entries": [
       {
+        "title": "SPARROW",
+        "meta": "Robots that keep building when the radio fails",
+        "sky": "sparrow",
+        "full": "SPARROW: Space Planning for Assembly and Repair with Reservations Over Wireless",
+        "org": "16-891 Robots in Space, Carnegie Mellon, with Karla Sahin",
+        "body": "Free-flying robots assembling structures in orbit can't tell whether a silent teammate is dead or just disconnected. SPARROW separates collision avoidance from task ownership so neither needs to know: Say-Do Trust only trusts a neighbor's broadcast plan while it matches what onboard sensing sees, and task leases give every task at most one acting owner without a leader, proven under message loss, delay and one-way links.",
+        "tags": "Multi-Robot Planning, Distributed Systems, Space Robotics",
+        "facts": [
+          {
+            "k": "Contacts per run",
+            "v": "1.3 → 0.1"
+          },
+          {
+            "k": "Robots",
+            "v": "16"
+          },
+          {
+            "k": "Tasks owned twice",
+            "v": "0 in 216 runs"
+          }
+        ],
+        "link": "",
+        "url": ""
+      },
+      {
         "title": "Argus-3 Satellite",
         "meta": "CubeSat flight software in Rust",
         "sky": "cubesat",

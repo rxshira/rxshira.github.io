@@ -6,7 +6,7 @@ import { useData, type ListKey, type ReorderableKey } from '../context/DataConte
 import type { Project, Award, Volunteering, Teaching, Course, SiteSettings } from '../context/DataContext';
 import { toSaveError, keyOf, newId, sameContent, fixProject, fixVolunteering, DOC_LIMIT_BYTES } from '../lib/siteContent';
 import { safeHref, safeImageSrc, safeSpotifyEmbed, safeMailto } from '../lib/safeUrl';
-import { buildTopics, type ContentLists, type Entry } from '../lib/entries';
+import { buildTopics, type ContentLists, type Entry, type Photo } from '../lib/entries';
 import { Banner, PageHead } from './admin/ui';
 import { EntryList, type ListRow } from './admin/EntryList';
 import { ProjectEditor, TeachingEditor, VolunteeringEditor, AwardEditor } from './admin/Editors';
@@ -197,6 +197,13 @@ const Admin = () => {
   };
 
   // ---- savers ----
+  /** Delete the uploaded files of photos that are no longer on an entry (after it saved). */
+  const dropPhotoFiles = (before: Photo[] | undefined, after: Photo[] | undefined) => {
+    const keep = new Set((after || []).map(p => p.path).filter(Boolean));
+    const gone = (before || []).map(p => p.path).filter((p): p is string => !!p && !keep.has(p));
+    if (gone.length) void import('../lib/sitePhotos').then(m => m.deleteSitePhotos(gone));
+  };
+
   const saveItem = async () => {
     if (!itemDraft) return;
     const { list, original } = itemDraft;
@@ -215,7 +222,10 @@ const Admin = () => {
     }
     await run(`"${item.title}"`,
       () => original ? updateItem(list, item, original) : addItem(list, item),
-      { overwrite: original ? () => updateItem(list, item, original, true) : undefined, onSuccess: () => setItemDraft(null) });
+      {
+        overwrite: original ? () => updateItem(list, item, original, true) : undefined,
+        onSuccess: () => { setItemDraft(null); if (original) dropPhotoFiles(original.photos, item.photos); },
+      });
   };
 
   const saveTeaching = async () => {
@@ -443,8 +453,7 @@ const Admin = () => {
                     onSave={() => { void saveItem(); }} onClose={() => setItemDraft(null)} saving={saving}
                     live={liveState(lists[d.list], d, fixProject)}
                     preview={previewEntry(content, d.list, d.item, d.original)}
-                    moveControl={moveControl}
-                    onImage={(file) => { void handleImage(file, 600, 0.8, url => set({ imagePath: url })); }} />
+                    moveControl={moveControl} canUpload={status === 'live' && !!user} />
                 );
               }
               const rows: ListRow[] = items.map((p) => {
@@ -453,7 +462,7 @@ const Admin = () => {
                   key: p.id, title: e?.title || p.title, sub: e?.meta || p.subtitle, sky: e?.sky, starred: !!p.featured,
                   onStar: () => toggleStar(listKey, p),
                   onEdit: () => setItemDraft({ list: listKey, original: p, item: { ...p, links: { ...(p.links || {}) } } }),
-                  onDelete: () => confirmDelete(p.title, () => deleteItem(listKey, p.id)),
+                  onDelete: () => confirmDelete(p.title, () => deleteItem(listKey, p.id).then(() => dropPhotoFiles(p.photos, []))),
                 };
               });
               return (

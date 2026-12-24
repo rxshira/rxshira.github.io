@@ -17,9 +17,22 @@ import type { Award } from '../data/awards';
 import type { Volunteering } from '../data/volunteering';
 import type { Teaching } from '../data/teaching';
 import type { SiteSettings } from '../data/settings';
-import { safeHref, safeSpotifyEmbed } from './safeUrl';
+import { safeHref, safeImageSrc, safeSpotifyEmbed } from './safeUrl';
 
 export interface Fact { k: string; v: string }
+
+/** A photo stored on a project (uploaded to Firebase Storage under site-photos/). */
+export interface Photo {
+  url: string;
+  /** Storage path, so removing the photo can delete the file. */
+  path?: string;
+  alt?: string;
+  w?: number;
+  h?: number;
+}
+
+/** A photo ready to render: a sanitized src plus alt text. */
+export interface EntryPhoto { src: string; alt: string; w?: number; h?: number }
 
 /** Optional redesign fields stored on a content item, under `display`. */
 export interface EntryDisplay {
@@ -73,6 +86,8 @@ export interface Entry {
   /** Comma-separated. */
   tags: string;
   facts: Fact[];
+  /** Photos shown under the facts, above the tags. */
+  photos: EntryPhoto[];
   /** Link text; empty when there is no link. */
   link: string;
   /** Sanitized URL ('' when none). */
@@ -156,11 +171,38 @@ const withDisplay = (base: Omit<Draft, 'title' | 'meta' | 'facts' | 'link'> & { 
 
 type WithDisplay<T> = T & { display?: EntryDisplay };
 
+/** Old single images in public/images that have a compressed copy alongside. */
+const LEGACY_IMAGES: Record<string, { file: string; w: number; h: number }> = {
+  'rocketcollage.png': { file: 'rocketcollage.webp', w: 1600, h: 898 },
+  'ligo.JPG': { file: 'ligo.webp', w: 1200, h: 1063 },
+};
+
+/**
+ * A project's photos: its `photos` list once one has been saved from the admin (even an
+ * empty one), else the older single `imagePath` image.
+ */
+export const projectPhotos = (p: Pick<Project, 'imagePath' | 'title'> & { photos?: Photo[] }): Photo[] => {
+  if (Array.isArray(p.photos)) return p.photos;
+  const legacy = p.imagePath?.trim();
+  if (!legacy) return [];
+  const known = LEGACY_IMAGES[legacy.replace(/^\/?images\//, '')];
+  return [known ? { url: known.file, w: known.w, h: known.h } : { url: legacy }];
+};
+
+const toEntryPhotos = (photos: Photo[], full: string): EntryPhoto[] =>
+  photos.flatMap((ph, i) => {
+    const src = safeImageSrc(ph.url);
+    if (!src) return [];
+    const alt = ph.alt?.trim() || (photos.length > 1 ? `${full}, photo ${i + 1}` : full);
+    return [{ src, alt, w: ph.w, h: ph.h }];
+  });
+
 const fromProject = (p: WithDisplay<Project>, topic: TopicName, list: 'work' | 'research' | 'projects'): Draft => {
   const url = safeHref(p.links?.website || p.links?.github || p.links?.video || '') || '';
   return withDisplay({
     topic, full: p.title, org: p.subtitle || '', body: p.description || '',
     tags: (p.techStack || []).join(', '), url, featured: !!p.featured, player: '',
+    photos: toEntryPhotos(projectPhotos(p), p.title),
     source: { list, id: p.id }, seed: `${list}:${p.id}`,
     defaultMeta: p.subtitle || p.timeline || '', defaultFacts: statsFacts(p), defaultLink: linkLabelFor(p),
   }, p.display);
@@ -168,21 +210,21 @@ const fromProject = (p: WithDisplay<Project>, topic: TopicName, list: 'work' | '
 
 const fromTeaching = (t: WithDisplay<Teaching>): Draft => withDisplay({
   topic: 'Teaching', full: t.title, org: [t.role, t.organization].filter(Boolean).join(', '),
-  body: [t.timeline, t.description].filter(Boolean).join('. '), tags: '', url: '', featured: false, player: '',
+  body: [t.timeline, t.description].filter(Boolean).join('. '), tags: '', url: '', featured: false, player: '', photos: [],
   source: { list: 'teaching', id: t.id }, seed: `teaching:${t.id}`,
   defaultMeta: t.role || t.organization || '', defaultFacts: [], defaultLink: '',
 }, t.display);
 
 const fromAward = (a: WithDisplay<Award>): Draft => withDisplay({
   topic: 'Honors', full: a.title, org: a.date || '', body: a.description || '', tags: '', url: '',
-  featured: false, player: '', source: { list: 'awards', id: a.id || a.title }, seed: `awards:${a.id || a.title}`,
+  featured: false, player: '', photos: [], source: { list: 'awards', id: a.id || a.title }, seed: `awards:${a.id || a.title}`,
   defaultMeta: a.date || '', defaultFacts: [], defaultLink: '',
 }, a.display);
 
 const fromVolunteering = (v: WithDisplay<Volunteering>): Draft => withDisplay({
   topic: 'Leadership', full: v.title, org: v.organization || v.role || '',
   body: [v.timeline, v.description, ...(v.achievements || [])].filter(Boolean).join('. '),
-  tags: '', url: safeHref(v.link || '') || '', featured: false, player: '',
+  tags: '', url: safeHref(v.link || '') || '', featured: false, player: '', photos: [],
   source: { list: 'volunteering', id: v.id }, seed: `volunteering:${v.id}`,
   defaultMeta: v.organization || v.role || '', defaultFacts: [], defaultLink: 'Visit website',
 }, v.display);
@@ -242,7 +284,7 @@ export const buildAboutLinks = (s: SiteSettings): Entry[] => {
     const url = safeHref(l.url || '') || '';
     return {
       topic: 'Links', title: l.label, meta: l.meta || '', full: l.label, org: l.meta || '', body: l.body || '',
-      tags: '', facts: [], link: url ? (l.linkLabel || `Open ${l.label}`) : '', url, featured: false, player: '',
+      tags: '', facts: [], link: url ? (l.linkLabel || `Open ${l.label}`) : '', url, featured: false, player: '', photos: [],
       sky: l.sky && CONSTELLATIONS[l.sky] ? l.sky : undefined, source: { list: 'aboutLinks', index }, seed: `link:${index}:${l.label}`,
     };
   });
@@ -250,7 +292,7 @@ export const buildAboutLinks = (s: SiteSettings): Entry[] => {
   if (player) {
     drafts.push({
       topic: 'Links', title: 'Spotify', meta: s.musicCaption || 'My playlist', full: 'Spotify', org: s.musicCaption || 'My playlist',
-      body: '', tags: '', facts: [], link: '', url: '', featured: false, player, sky: 'music',
+      body: '', tags: '', facts: [], link: '', url: '', featured: false, player, photos: [], sky: 'music',
       source: { list: 'aboutLinks', index: -1 }, seed: 'link:spotify',
     });
   }

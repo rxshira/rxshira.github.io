@@ -11,7 +11,7 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, query, where,
   getDocs, serverTimestamp,
 } from "firebase/firestore";
-import {ref, uploadBytes, getBytes} from "firebase/storage";
+import {ref, uploadBytes, getBytes, deleteObject} from "firebase/storage";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const ADMIN_UID = "GXPa6y5Nt1aQYz4IZhOzRpIalxG2";
@@ -159,4 +159,22 @@ test("storage: admin-only, images/PDFs under 10 MB", async () => {
   await assertFails(getBytes(ref(env.authenticatedContext("alice").storage(), "offers/alice/a.png")));
   await assertFails(getBytes(ref(env.unauthenticatedContext().storage(), "offers/alice/a.png")));
   await assertSucceeds(getBytes(ref(adminStorage(), "offers/alice/a.png")));
+});
+
+test("storage: site photos are public to view, admin-only to change, images only", async () => {
+  const bytes = new Uint8Array([1, 2, 3]);
+  const png = {contentType: "image/png"};
+  const adminStorage = () => env.authenticatedContext(ADMIN_UID).storage();
+  const path = "site-photos/sparrow/1.png";
+  await assertFails(uploadBytes(ref(env.unauthenticatedContext().storage(), path), bytes, png));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("alice").storage(), path), bytes, png));
+  await assertSucceeds(uploadBytes(ref(adminStorage(), path), bytes, png));
+  await assertSucceeds(uploadBytes(ref(adminStorage(), "site-photos/sparrow/2.gif"), bytes, {contentType: "image/gif"}));
+  await assertFails(uploadBytes(ref(adminStorage(), "site-photos/sparrow/x.pdf"), bytes, {contentType: "application/pdf"}));
+  await assertFails(uploadBytes(ref(adminStorage(), "site-photos/sparrow/x.svg"), bytes, {contentType: "image/svg+xml"}));
+  await assertFails(uploadBytes(ref(adminStorage(), "site-photos/sparrow/big.png"), new Uint8Array(10 * 1024 * 1024 + 1), png));
+  await assertSucceeds(getBytes(ref(env.unauthenticatedContext().storage(), path)));
+  await assertSucceeds(getBytes(ref(env.authenticatedContext("alice").storage(), path)));
+  await assertFails(deleteObject(ref(env.authenticatedContext("alice").storage(), path)));
+  await assertSucceeds(deleteObject(ref(adminStorage(), path)));
 });

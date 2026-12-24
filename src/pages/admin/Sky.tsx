@@ -100,6 +100,13 @@ export const PreviewCard = ({ entry }: { entry: Entry }) => (
           ))}
         </dl>
       )}
+      {entry.photos.length > 0 && (
+        <div className="mt-3 grid grid-cols-3 gap-1.5">
+          {entry.photos.map((ph, i) => (
+            <img key={`${i}:${ph.src}`} src={ph.src} alt={ph.alt} className="aspect-square w-full rounded object-cover bg-panel" />
+          ))}
+        </div>
+      )}
       {entry.tags && <p className="mt-2 text-[13px] text-muted">{entry.tags}</p>}
       {entry.link && <p className="mt-2 text-[15px] text-ink underline decoration-edge underline-offset-[0.2em]">{entry.link}</p>}
     </div>

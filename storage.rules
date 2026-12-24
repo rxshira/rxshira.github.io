@@ -3,7 +3,7 @@ rules_version = '2';
 // Cloud Storage rules. Keep isAdmin() in sync with firestore.rules and
 // functions/src/index.ts.
 // NOTE: deploying this file replaces any rules set by hand in the Firebase
-// console. The site itself uploads nothing to Storage today.
+// console. The site uploads project photos to site-photos/ (public read).
 
 service firebase.storage {
   match /b/{bucket}/o {
@@ -30,10 +30,20 @@ service firebase.storage {
         && request.resource.contentType.matches('image/(png|jpeg|gif|webp|avif)|application/pdf');
     }
 
+    // Project photos shown on the public site: anyone can view, only the admin
+    // can add or remove, and only images (no PDFs) under 10 MB.
+    match /site-photos/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validUpload()
+        && request.resource.contentType.matches('image/(png|jpeg|gif|webp|avif)');
+      allow delete: if isAdmin();
+    }
+
     // Everything else is closed (admin only).
-    match /{allPaths=**} {
+    // (site-photos/ is excluded here so its stricter upload rule above can't be bypassed.)
+    match /{top}/{rest=**} {
       allow read, delete: if isAdmin();
-      allow create, update: if isAdmin() && validUpload();
+      allow create, update: if isAdmin() && validUpload() && top != 'site-photos';
     }
   }
 }

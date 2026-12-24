@@ -73,7 +73,7 @@ export const SiteHeader = ({ current }: { current: 'resume' | 'about' }) => {
   );
 };
 
-/** The opened entry: heading, org, body, facts, tags, link, and (About) the Spotify player. */
+/** The opened entry: heading, org, body, facts, photos, tags, link, and (About) the Spotify player. */
 export const EntryDetail = ({ cur, tags, newTab }: { cur: Entry; tags: boolean; newTab: boolean }) => (
   <div className="thin" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', overflowWrap: 'anywhere' }}>
     <h2 style={{ ...S.h2big, textWrap: 'balance' } as CSSProperties}>{cur.full}</h2>
@@ -88,6 +88,17 @@ export const EntryDetail = ({ cur, tags, newTab }: { cur: Entry; tags: boolean; 
           </div>
         ))}
       </dl>
+    )}
+    {cur.photos.length > 0 && (
+      <div style={{ margin: '18px 0 0', display: 'grid', gap: 10 }}>
+        {cur.photos.map((ph, i) => (
+          <a key={`${i}:${ph.src}`} href={ph.src} target="_blank" rel="noopener noreferrer" style={{ display: 'block', lineHeight: 0 }}
+            aria-label={`${ph.alt} (opens full size)`}>
+            <img src={ph.src} alt={ph.alt} width={ph.w} height={ph.h} loading="lazy" decoding="async"
+              style={{ display: 'block', maxWidth: '100%', width: 'auto', height: 'auto', maxHeight: '60vh', borderRadius: 6, background: '#14161C' }} />
+          </a>
+        ))}
+      </div>
     )}
     {cur.player && (
       <iframe className="player" src={cur.player} title={`${cur.full} player`} loading="lazy" referrerPolicy="strict-origin-when-cross-origin"
