@@ -17,7 +17,7 @@ interface Ui {
 
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 const matches = (x: Entry, q: string) => {
-  const text = [x.title, x.full, x.meta, x.org, x.body, x.tags].join(' ').toLowerCase();
+  const text = [x.title, x.full, x.meta, x.org, x.date, x.body, x.tags].join(' ').toLowerCase();
   return words(q).every((w) => text.includes(w));
 };
 
