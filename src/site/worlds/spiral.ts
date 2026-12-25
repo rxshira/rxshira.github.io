@@ -55,9 +55,10 @@ void main() {
   dust = k.w > .5 && k.w < 1.5 ? 1. : 0.;
   gl_PointSize = px; v = vec4(c.rgb, a);
 }`;
+// n() needs highp: on phones mediump is 16 bits, which it overflows partway up the screen, leaving that part black.
 const HAZE = `
 precision mediump float; varying vec4 v; varying float dust; uniform float grain, pack;
-float n(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
+float n(highp vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   float d = length(gl_PointCoord - .5) * 2.; float a = max(0., 1. - d); a = a * a * (3. - 2. * a) * v.a;
   float e = (n(gl_FragCoord.xy + v.rg * 91. + gl_PointCoord) - .5) / 300. * grain; // dither, for 8-bit buffers
@@ -72,7 +73,7 @@ void main() { float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1.
 const QUAD = 'attribute vec2 p; varying vec2 u; void main() { u = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }';
 const MERGE = `
 precision mediump float; varying vec2 u; uniform sampler2D s; uniform float gain, pack;
-float n(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
+float n(highp vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   vec4 h = texture2D(s, u) / pack; vec3 c = h.rgb * exp(-4.6 * h.a) * gain / .55;
   c = c * 1.7 / (1. + .9 * max(c.r, max(c.g, c.b)));

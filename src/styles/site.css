@@ -154,3 +154,5 @@ html.calm .band canvas,html.calm .page,html.calm .page *,html.calm .pg-sky,html.
 .pg-sky{transition:opacity .3s}.pg-sky.gone{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s .65s,visibility 0s 1.2s}.pg-sky.to-about{transition:opacity .4s 1.3s,visibility 0s 1.8s}
 .sky-bar,.sky-head{transition:opacity .5s .55s}.gone .sky-bar,.gone .sky-head{transition:opacity .3s}.gone .sky-bar,.to-about .sky-head{opacity:0}
 @media (prefers-reduced-motion:reduce){.sky-panel::before,.sky-panel>*,.site .sky.open{animation:none!important}.page,.page.is-about{animation:none!important}.page.leaving,.pg-sky,.pg-sky.gone{transition:none!important}}
+/* On a phone the page links stay on one line. */
+@media (min-width:351px) and (max-width:640px){.site header nav[aria-label]{flex-wrap:nowrap!important;white-space:nowrap;font-size:min(15px,3.5vw)!important;column-gap:min(14px,2.8vw)!important}}
