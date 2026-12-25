@@ -28,6 +28,8 @@ const suggest: SuggestFor = (full) => {
   if (!t) return undefined;
   return DESIGN.find((d) => norm(d.full) === t)
     ?? DESIGN.find((d) => norm(d.body).startsWith(t))
+    // a longer stored title, e.g. "Argus-3 Satellite — Flight Software"
+    ?? DESIGN.find((d) => norm(d.full) && t.startsWith(norm(d.full) + ' '))
     ?? DESIGN.find((d) => norm(d.title) === t);
 };
 
