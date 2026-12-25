@@ -65,12 +65,17 @@ const NEW_COURSES: Course[] = [
   { code: '15-414', name: 'Bug Catching: Automated Program Verification', department: 'Computer Science' },
   { code: '16-891', name: 'Multi-Robot Planning and Coordination', department: 'Robotics', graduate: true },
   { code: '36-218', name: 'Probability Theory for Computer Scientists', department: 'Statistics' },
-  { code: '80-150', name: 'Nature of Reason', department: 'Philosophy' },
-].map((c) => ({ ...c, term: 'Fall 2026' }));
+  { code: '80-150', name: 'Nature of Reason', department: 'Philosophy', humanities: true },
+].map((c) => ({ ...c, term: 'Fall 2026' })).concat([
+  { code: '76-270', name: 'Writing for the Professions', department: 'English', humanities: true, term: 'Spring 2026' },
+  { code: '82-293', name: 'Russian Cinema: From the Bolshevik Revolution to Putin\'s Russia', department: 'Russian Studies', humanities: true, term: 'Fall 2025' },
+  { code: '76-106', name: 'Writing about Literature, Art and Culture', department: 'English', humanities: true, term: 'Spring 2025' },
+  { code: '76-107', name: 'Writing about Data', department: 'English', humanities: true, term: 'Spring 2025' },
+]);
 
 export interface EducationPlan { updates: { original: Course; item: Course }[]; adds: Course[]; settings: Partial<SiteSettings>; count: number }
 
-/** Semesters, this semester's courses and the degree. The degree is saved last, so an interrupted run is offered again. */
+/** Semesters, the courses not stored yet, and the degree. The degree is saved last, so an interrupted run is offered again. */
 export const planEducation = (courses: Course[], settings: SiteSettings): EducationPlan => {
   if (settings.degree !== undefined) return { updates: [], adds: [], settings: {}, count: 0 };
   const updates = courses.flatMap((original) => {

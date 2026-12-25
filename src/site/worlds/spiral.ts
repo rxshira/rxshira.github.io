@@ -169,7 +169,7 @@ const galaxy = (arms: number, stars: number) => {
 };
 
 interface Figure { key: string; /** "r,g,b" of its stars, and their size. */ color: string; size: number; topic: number; x: number; y: number; z: number; stars: Vec[]; lines: number[][] }
-interface Arm { name: SectionName; listed: boolean; /** What its panel covers. */ covered: { right: number; bottom: number }; base: number; at: Vec; /** Where its name sits while you are outside. */ out: Vec; yaw: number; wide: number; tall: number; figs: Figure[]; path: Vec[]; lit: number; near: number }
+interface Arm { name: SectionName; listed: boolean; chart: boolean; /** What its panel covers. */ covered: { right: number; bottom: number }; base: number; at: Vec; /** Where its name sits while you are outside. */ out: Vec; yaw: number; wide: number; tall: number; figs: Figure[]; path: Vec[]; lit: number; near: number }
 const AXES = ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 'far', 'ox', 'oy'] as const;
 type View = Record<typeof AXES[number], number>;
 
@@ -220,7 +220,7 @@ const create: CreateWorld = (cv, opt) => {
   const arms: Arm[] = opt.topics.map((t, i) => {
     const base = rootOf(i, count);
     return {
-      name: t.name, listed: !!t.listed, covered: { right: 0, bottom: 0 }, base, at: [0, 0, 0], out: [0, 0, 0], yaw: base, wide: 1, tall: 1, lit: 0, near: 0,
+      name: t.name, listed: !!t.listed, chart: !!t.chart, covered: { right: 0, bottom: 0 }, base, at: [0, 0, 0], out: [0, 0, 0], yaw: base, wide: 1, tall: 1, lit: 0, near: 0,
       path: Array.from({ length: 12 }, (_, j) => { const q = 2.6 + j * 0.75; return onDisc(q, wind(base, q), 0); }),
       figs: t.entries.map((e) => {
         const s = e.cluster ?? CONSTELLATIONS[e.sky] ?? CONSTELLATIONS.star ?? { stars: [], lines: [] };
@@ -259,7 +259,7 @@ const create: CreateWorld = (cv, opt) => {
       }
       const rows = Math.ceil(n / cols);
       // A logarithmic spiral crosses every radius at the same angle, so this turns the arm level (or upright).
-      a.yaw = mid - Math.atan(1.55) + (across ? Math.PI / 2 : 0);
+      a.yaw = mid - Math.atan(1.55) + (across ? Math.PI / 2 : 0) + (a.chart && across ? -0.42 : 0); // a chart's band runs downhill
       const c0 = onDisc(MID, mid, 0), rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
       const line = Array.from({ length: 90 }, (_, i) => { const q = 2 + i * 0.11, p = onDisc(q, wind(a.base, q), 0), x = p[0] - c0[0], z = p[2] - c0[2]; return [x * rx + z * rz, x * rz - z * rx]; });
       const [u, v] = across ? [0, 1] : [1, 0];
@@ -385,7 +385,7 @@ const create: CreateWorld = (cv, opt) => {
     c.strokeStyle = c.fillStyle = INK; c.lineCap = 'round';
     for (const a of arms) {
       const [aR, aU, aF] = facing(a.yaw, DOWN), k = a.near, X = blend(R, aR, k), Y = blend(U, aU, k), Z = blend(F, aF, k), mine = a === here;
-      const arrival = Math.exp(base.far), grow = mix(1.45, 1, k), hub = a.out.map((v, j) => mix(v, a.at[j], k)), seen = smooth(clamp(k * 1.7 - 0.5)) * clamp(1 - gone * 2.5); // from outside, only its name
+      const arrival = Math.exp(base.far), grow = mix(1.45, 1, k), hub = a.out.map((v, j) => mix(v, a.at[j], k)), seen = a.chart ? 0 : smooth(clamp(k * 1.7 - 0.5)) * clamp(1 - gone * 2.5); // from outside, only its name
       for (const g of a.figs) {
         const isHot = hot === `entry:${g.key}` || told === `entry:${g.key}` || (mine && place.entry === g.key), others = mine && place.entry && place.entry !== g.key;
         const alpha = seen * (others ? mix(1, 0.14, open) : 1) ;

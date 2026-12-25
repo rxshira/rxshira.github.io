@@ -4,6 +4,7 @@ import { useData } from '../context/DataContext';
 import { buildCourses, buildTopics, type Entry, type SectionName } from '../lib/entries';
 import { useCalm } from '../lib/motion';
 import { CloseX, CourseGroups, Degree, EntryDetail, SiteHeader } from './common';
+import StarChart from './StarChart';
 import { isPlaceholder, reducedMotion } from './util';
 import type { Away, Place, World } from './worlds/world';
 import '../styles/site.css';
@@ -20,9 +21,10 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
   const { work, research, projects, teaching, awards, volunteering, courses } = useData();
   const topics = useMemo(
     () => {
-      const all: { name: SectionName; entries: Entry[]; listed?: boolean }[] = buildTopics({ work, research, projects, teaching, awards, volunteering })
+      const all: { name: SectionName; entries: Entry[]; listed?: boolean; chart?: boolean }[] = buildTopics({ work, research, projects, teaching, awards, volunteering })
         .map((t) => ({ name: t.name, entries: t.entries.filter((e) => !isPlaceholder(e)) }));
-      all.push({ name: 'Education', listed: true, entries: buildCourses(courses, all.flatMap((t) => t.entries.map((e) => e.sky))) });
+      const semesters = buildCourses(courses, all.flatMap((t) => t.entries.map((e) => e.sky)));
+      all.push({ name: 'Education', listed: true, chart: semesters.some((e) => e.cluster), entries: semesters });
       return all.filter((t) => t.entries.length > 0);
     },
     [work, research, projects, teaching, awards, volunteering, courses],
@@ -60,7 +62,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
   now.current = { go, back, open, place, topics, navigate, from: now.current.from };
 
   // The world keeps the content it was built with, so rebuild it only if the content really changes.
-  const content = useMemo(() => JSON.stringify(topics.map((t) => [t.name, t.entries.map((e) => [e.key, e.sky, e.title, e.cluster])])), [topics]);
+  const content = useMemo(() => JSON.stringify(topics.map((t) => [t.name, t.chart, t.entries.map((e) => [e.key, e.sky, e.title, e.cluster])])), [topics]);
   const view = useRef<Record<string, number> | null>(null);
   useEffect(() => {
     let gone = false;
@@ -155,12 +157,12 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
           <EntryDetail cur={cur} tags newTab />
         </article>
       )}
-      {topic?.listed && (
+      {topic?.chart && <StarChart courses={courses} onClose={back} />}
+      {topic?.listed && !topic.chart && (
         <article ref={panel} key={topic.name} className="sky-panel listed arrive" aria-label={topic.name}>
           <div className="sky-x"><CloseX onClick={back} /></div>
           <h2>{topic.name}</h2>
           <Degree />
-          {topic.entries.some((e) => e.cluster) && <p className="ages">Every star is a course. New semesters burn blue like young stars; old ones glow red.</p>}
           <div className="thin"><CourseGroups courses={courses} lit={topic.entries.find((e) => lit === `entry:${e.key}`)?.title} /></div>
         </article>
       )}

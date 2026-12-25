@@ -322,7 +322,7 @@ export const termRank = (term?: string): number | null => {
 
 /** Colours of stars by age, as on an H-R diagram: young ones burn hot and blue, the oldest still shining are cool and red. */
 const AGES = [[122, 160, 255], [178, 203, 255], [255, 244, 224], [255, 214, 130], [255, 160, 96], [255, 104, 84]];
-const ageColor = (k: number) => {
+export const ageColor = (k: number) => {
   const at = Math.min(1, Math.max(0, k)) * (AGES.length - 1), i = Math.min(AGES.length - 2, Math.floor(at));
   return AGES[i].map((v, j) => Math.round(v + (AGES[i + 1][j] - v) * (at - i))).join(',');
 };

@@ -21,6 +21,8 @@ export interface WorldTopic {
   entries: Entry[];
   /** Everything in it is listed in the panel as soon as you arrive; its constellations don't open. */
   listed?: boolean;
+  /** SkyHome draws its own picture over it (StarChart): leave its constellations out. */
+  chart?: boolean;
 }
 
 export interface WorldOptions {

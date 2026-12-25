@@ -105,11 +105,23 @@
 @media (max-width:900px){.site header{position:relative}.site header nav{order:2;margin-left:0!important}.site header>div:first-child{max-width:calc(100% - 116px)}.site .motion{font-size:13px;line-height:1.25}.site header>div~.motion{position:absolute;top:0;right:0;width:104px;min-height:48px;text-align:left}.site .motion .star{flex:0 0 auto}}
 html.calm .band canvas,html.calm .page,html.calm .page *,html.calm .pg-sky,html.calm .pg-sky *,html.calm .pg-sky *::before,html.calm .pg-sky *::after{animation:none!important;transition:none!important}
 
+/* Education in the sky: a star chart (StarChart.tsx places everything) */
+.star-chart{position:absolute;z-index:1;inset:0;pointer-events:none;background:radial-gradient(120% 100% at 50% 45%,rgba(8,9,13,.62),rgba(8,9,13,.86));animation:chart-in .7s ease-out both}@keyframes chart-in{from{opacity:0}}
+.star-chart .chart{position:relative}.star-chart canvas{position:absolute!important;left:0;top:0;pointer-events:none}.star-chart .sky-x{top:clamp(84px,12vh,100px);right:clamp(16px,4.4vw,56px);pointer-events:auto;z-index:2}
+.star-chart li{position:absolute;box-sizing:content-box;transform:translateY(-50%);list-style:none;font-size:14.5px;line-height:18px;letter-spacing:-.005em;color:#ECECEF;text-shadow:0 0 2px #08090D,0 0 4px #08090D,0 0 9px rgba(8,9,13,.95),0 0 16px rgba(8,9,13,.8);pointer-events:auto;animation:chart-name .6s ease-out both;transition:color .2s}@keyframes chart-name{from{opacity:0;translate:-8px 0}}
+.star-chart li span{color:rgb(var(--pale));font-variant-numeric:tabular-nums;margin-right:3px}.star-chart li.giant,.star-chart li.super{font-size:16px;font-weight:500;color:#F1F1EE}.star-chart .on li{color:#FFFFFF}
+.star-chart ul{margin:0;padding:0}.star-chart h3{position:absolute;margin:0;padding-top:4px;font-size:17px;font-weight:600;letter-spacing:-.02em;color:#C3C5CD;pointer-events:auto;transition:color .2s}.star-chart .on h3{color:rgb(var(--star))}
+@media (min-width:1701px){.star-chart li{font-size:16.5px;line-height:20.5px}.star-chart li.giant,.star-chart li.super{font-size:18px}.star-chart h3{font-size:19px}}
+.chart-scale{position:absolute;height:3px;border-radius:3px;box-shadow:0 0 18px 1px rgba(255,255,255,.16);opacity:.9;animation:chart-scale 1.5s .3s cubic-bezier(.2,.7,.2,1) both;transform-origin:0 0}@keyframes chart-scale{from{transform:scaleX(0)}}
+.chart-title{position:absolute;bottom:138px;width:min(330px,24vw);text-shadow:0 0 8px #08090D,0 0 3px #08090D}.chart-title h2{margin:0 0 6px;font-size:clamp(30px,4.6vh,42px);font-weight:600;line-height:1;letter-spacing:-.035em}.chart-title .degree{margin:0 0 8px}.chart-title p:last-child{margin:0;font-size:14px;line-height:1.4;color:#A6A9B4}
+@media (max-height:760px){.star-chart:not(.flat) .chart-title p:last-child{display:none}}
+.chart-key{position:absolute;margin:0;font-size:15px;color:#8B8F9C;text-shadow:0 0 6px #08090D}.chart-rest{position:absolute;bottom:0;margin:0;font-size:14px;color:#8B8F9C}
+.star-chart.flat{overflow-y:auto;overscroll-behavior:contain;pointer-events:auto;z-index:1;-webkit-mask-image:linear-gradient(transparent 92px,#000 128px);mask-image:linear-gradient(transparent 92px,#000 128px)}.flat .chart-title{top:132px;bottom:auto;width:min(480px,calc(100% - 84px))}.flat .chart-title h2{font-size:32px}.flat .chart-title p:last-child{display:none}.star-chart.flat .sky-x{position:sticky;top:122px;height:0;margin-right:16px;right:auto;display:flex;justify-content:flex-end}.flat li{font-size:16px;line-height:20px}.flat li.giant,.flat li.super{font-size:17px}.flat h3{font-size:21px;color:rgb(var(--pale));text-shadow:0 0 6px #08090D,0 0 3px #08090D}.star-chart.flat~.sky-bar{opacity:0;visibility:hidden}
+
 /* Education: the degree, then every course at once by semester */
 .degree{margin:0 0 16px;font-size:16px;line-height:1.4;color:#C3C5CD}.degree b{display:block;font-size:19px;font-weight:600;letter-spacing:-.02em;color:#F1F1EE}.sky-panel .degree{margin-top:-8px}
 .course-groups h3 .age{display:inline-block;width:10px;height:10px;margin-right:9px;border-radius:50%;background:rgb(var(--star));box-shadow:0 0 9px 2px rgba(var(--star),.6)}
 .sky-panel.listed .thin{padding-left:10px;margin-left:-10px}
-.ages{margin:-6px 0 16px;font-size:14px;line-height:1.4;color:#8B8F9C}
 .course-groups{columns:var(--course-cols,3) 190px;column-gap:clamp(22px,2.2vw,44px)}.course-groups section{break-inside:avoid;padding-bottom:20px}
 .course-groups .big{column-span:all}.course-groups .big ul{columns:var(--course-cols,3) 190px;column-gap:clamp(22px,2.2vw,44px)}.course-groups li{break-inside:avoid}
 .course-groups h3{margin:0 0 5px;font-size:17px;font-weight:600;line-height:1.25;letter-spacing:-.015em;color:#F1F1EE;transition:color .2s}.course-groups .lit h3{color:#FF8FBC}
