@@ -118,7 +118,7 @@ const Admin = () => {
     const step = async (label: string, fn: () => Promise<void>) => { setBuiltInsProgress(`Saving ${++done} of ${count}: ${label}…`); await fn(); };
     try {
       for (const u of updates) await step(u.item.code, () => updateCourse(u.original.code, u.item));
-      for (const c of adds) await step(c.code, () => addCourse(c));
+      for (const c of [...adds].reverse()) await step(c.code, () => addCourse(c)); // each goes to the top
       await step('degree', () => updateSettings(education.settings, settings));
       showNotice({ kind: 'saved', text: 'Saved. Your degree and semesters are on the site.' });
     } catch (e) {
