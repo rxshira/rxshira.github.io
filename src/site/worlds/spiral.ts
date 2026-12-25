@@ -4,7 +4,7 @@ import { INK, RAD, SIZE, TAU, clamp, createTags, mix, random, smooth, sprite, ty
 
 /**
  * Spiral galaxy: you start outside it, every section is one of its arms, and choosing one
- * flies you down into that arm, where its entries hang as constellations above the disc.
+ * drops you in from above, looking down on that arm, its entries constellations among its stars.
  *
  * The galaxy is WebGL points on `cv` (haze small in a framebuffer, then stars at full size);
  * the constellations are drawn on a second, 2D canvas laid over it. Both share one camera.
@@ -16,8 +16,8 @@ const EDGE = 12.5;
 const CORE = 1.5;
 /** Radius of the black hole's shadow: far too small to see until you have flown into the core. */
 const HOLE = 0.03;
-/** Radius along an arm where its constellations hang. */
-const HANG = 5.6;
+/** Radius where an arm is at its root angle, and the one its constellations are centred on. */
+const HANG = 5.6, MID = 6.8;
 /** A constellation's height, and the cell it sits in, in galaxy units. */
 const FIG = 0.95, CELL_W = 1.62;
 const FLOATS = 11;
@@ -56,24 +56,25 @@ void main() {
   gl_PointSize = px; v = vec4(c.rgb, a);
 }`;
 const HAZE = `
-precision mediump float; varying vec4 v; varying float dust; uniform float grain;
+precision mediump float; varying vec4 v; varying float dust; uniform float grain, pack;
 float n(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   float d = length(gl_PointCoord - .5) * 2.; float a = max(0., 1. - d); a = a * a * (3. - 2. * a) * v.a;
   float e = (n(gl_FragCoord.xy + v.rg * 91. + gl_PointCoord) - .5) / 300. * grain; // dither, for 8-bit buffers
   // Stored small, so that where many overlap near the core such a buffer doesn't fill up.
-  gl_FragColor = dust > .5 ? vec4(0., 0., 0., a * .4 + e) : vec4(v.rgb * a * .55 + e, 0.);
+  // Inside an arm far fewer overlap, and pack stores them larger, or the glow shows contour lines.
+  gl_FragColor = dust > .5 ? vec4(0., 0., 0., a * .4 * pack + e) : vec4(v.rgb * a * .55 * pack + e, 0.);
 }`;
 const STAR = `
-precision mediump float; varying vec4 v; varying float dust; uniform sampler2D s; uniform vec2 res;
+precision mediump float; varying vec4 v; varying float dust; uniform sampler2D s; uniform vec2 res; uniform float pack;
 // Dust hides stars as well as haze.
-void main() { float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1., .25, d) * v.a * exp(-4.8 * texture2D(s, gl_FragCoord.xy / res).a); gl_FragColor = vec4(v.rgb * a, 0.); }`;
+void main() { float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1., .25, d) * v.a * exp(-4.8 * texture2D(s, gl_FragCoord.xy / res).a / pack); gl_FragColor = vec4(v.rgb * a, 0.); }`;
 const QUAD = 'attribute vec2 p; varying vec2 u; void main() { u = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }';
 const MERGE = `
-precision mediump float; varying vec2 u; uniform sampler2D s; uniform float gain;
+precision mediump float; varying vec2 u; uniform sampler2D s; uniform float gain, pack;
 float n(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
-  vec4 h = texture2D(s, u); vec3 c = h.rgb * exp(-4.6 * h.a) * gain / .55;
+  vec4 h = texture2D(s, u) / pack; vec3 c = h.rgb * exp(-4.6 * h.a) * gain / .55;
   c = c * 1.7 / (1. + .9 * max(c.r, max(c.g, c.b)));
   gl_FragColor = vec4(vec3(.031, .035, .051) + c + (n(gl_FragCoord.xy) - .5) / 200., 1.);
 }`;
@@ -168,7 +169,7 @@ const galaxy = (arms: number, stars: number) => {
 };
 
 interface Figure { key: string; topic: number; x: number; y: number; z: number; stars: Vec[]; lines: number[][] }
-interface Arm { name: SectionName; listed: boolean; /** What its panel covers. */ covered: { right: number; bottom: number }; base: number; at: Vec; /** Where its name sits while you are outside. */ out: Vec; yaw: number; cols: number; rows: number; figs: Figure[]; path: Vec[]; lit: number; near: number }
+interface Arm { name: SectionName; listed: boolean; /** What its panel covers. */ covered: { right: number; bottom: number }; base: number; at: Vec; /** Where its name sits while you are outside. */ out: Vec; yaw: number; wide: number; tall: number; figs: Figure[]; path: Vec[]; lit: number; near: number }
 const AXES = ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 'far', 'ox', 'oy'] as const;
 type View = Record<typeof AXES[number], number>;
 
@@ -219,11 +220,11 @@ const create: CreateWorld = (cv, opt) => {
   const arms: Arm[] = opt.topics.map((t, i) => {
     const base = rootOf(i, count);
     return {
-      name: t.name, listed: !!t.listed, covered: { right: 0, bottom: 0 }, base, at: [0, 0, 0], out: [0, 0, 0], yaw: base - 0.62, cols: 1, rows: 1, lit: 0, near: 0,
+      name: t.name, listed: !!t.listed, covered: { right: 0, bottom: 0 }, base, at: [0, 0, 0], out: [0, 0, 0], yaw: base, wide: 1, tall: 1, lit: 0, near: 0,
       path: Array.from({ length: 12 }, (_, j) => { const q = 2.6 + j * 0.75; return onDisc(q, wind(base, q), 0); }),
       figs: t.entries.map((e) => {
         const s = CONSTELLATIONS[e.sky] ?? CONSTELLATIONS.star ?? { stars: [], lines: [] };
-        return { key: e.key, topic: i, x: 0, y: 0, z: 0, lines: s.lines, stars: s.stars.map(([x, y]) => [(x - 0.5) * 1.12 * FIG, (0.5 - y) * FIG, (r() - 0.5) * 0.5] as Vec) };
+        return { key: e.key, topic: i, x: 0, y: 0, z: 0, lines: s.lines, stars: s.stars.map(([x, y]) => [(x - 0.5) * 1.12 * FIG, (0.5 - y) * FIG, (r() - 0.5) * 0.2] as Vec) };
       }),
     };
   });
@@ -243,32 +244,42 @@ const create: CreateWorld = (cv, opt) => {
   /** How far back you stand to see all of an arm's constellations. */
   const reachOf = (a: Arm) => {
     const free = room(a.covered);
-    return f * Math.max((a.cols * CELL_W) / free.w, (a.rows * CELL_H) / free.h, 2.15 / Math.min(free.w, free.h * 1.2)) + 0.3;
+    return f * Math.max(a.wide / free.w, a.tall / free.h, 2.15 / Math.min(free.w, free.h * 1.2)) + 0.3;
   };
-  /** Hang each arm's constellations in rows that suit the window. */
+  /** Set each arm's constellations along it: it runs across a wide window and down a tall one. */
   const hang = () => {
     for (const a of arms) {
       if (a.listed && a.name === place.topic) a.covered = opt.covered();
-      const free = room(a.covered);
-      const n = a.figs.length;
-      let best = 0;
-      for (let cols = 1; cols <= n; cols++) {
-        const size = Math.min(free.w / (cols * CELL_W), free.h / (Math.ceil(n / cols) * CELL_H));
-        if (size > best * 1.02) { best = size; a.cols = cols; a.rows = Math.ceil(n / cols); }
+      const free = room(a.covered), n = a.figs.length, across = free.w > free.h, mid = wind(a.base, MID);
+      let best = 0, cols = 1;
+      for (let k = 1; k <= n; k++) {
+        const rows = Math.ceil(n / k), inLine = across ? rows === 1 : k === 1;
+        const size = Math.min(free.w / (k * CELL_W), free.h / (rows * CELL_H)) * (inLine ? 2.2 : 1); // in line, they all lie in the arm
+        if (size > best * 1.02) { best = size; cols = k; }
       }
+      const rows = Math.ceil(n / cols);
+      // A logarithmic spiral crosses every radius at the same angle, so this turns the arm level (or upright).
+      a.yaw = mid - Math.atan(1.55) + (across ? Math.PI / 2 : 0);
+      const c0 = onDisc(MID, mid, 0), rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
+      const line = Array.from({ length: 90 }, (_, i) => { const q = 2 + i * 0.11, p = onDisc(q, wind(a.base, q), 0), x = p[0] - c0[0], z = p[2] - c0[2]; return [x * rx + z * rz, x * rz - z * rx]; });
+      const [u, v] = across ? [0, 1] : [1, 0];
+      /** How far the arm has curved away from straight, this far along it. */
+      const bend = (along: number) => line.reduce((p, o) => (Math.abs(o[u] - along) < Math.abs(p[u] - along) ? o : p))[v];
       a.figs.forEach((g, i) => {
-        const row = Math.floor(i / a.cols), inRow = Math.min(a.cols, n - row * a.cols), col = i - row * a.cols;
-        g.x = (col - (inRow - 1) / 2) * CELL_W;
-        g.y = ((a.rows - 1) / 2 - row) * CELL_H + (inRow > 1 ? (col % 2 ? -0.13 : 0.13) : 0);
-        g.z = ((i * 2) % 3 - 1) * 0.32;
+        const row = Math.floor(i / cols), inRow = Math.min(cols, n - row * cols), col = i - row * cols;
+        g.x = (col - (inRow - 1) / 2) * CELL_W; g.y = ((rows - 1) / 2 - row) * CELL_H;
+        if (across) g.y += bend(g.x); else g.x += bend(g.y);
+        g.z = ((i * 2) % 3 - 1) * 0.12;
       });
-      const [x, , z] = onDisc(HANG, a.base, 0), far = 7.8;
-      a.out = onDisc(far, wind(a.base, far), 0);
-      a.at = [x, 0.95 + Math.sin(-LEVEL) * reachOf(a), z];
+      const xs = a.figs.map((g) => g.x), ys = a.figs.map((g) => g.y), mx0 = (Math.min(...xs) + Math.max(...xs)) / 2, my0 = (Math.min(...ys) + Math.max(...ys)) / 2;
+      a.wide = Math.max(...xs) - Math.min(...xs) + CELL_W; a.tall = Math.max(...ys) - Math.min(...ys) + CELL_H;
+      for (const g of a.figs) { g.x -= mx0; g.y -= my0; }
+      a.out = onDisc(7.8, wind(a.base, 7.8), 0);
+      a.at = [c0[0] + rx * mx0 + rz * my0, 0.15, c0[2] + rz * mx0 - rx * my0];
     }
   };
-  /** Which way a's constellations face: toward someone arriving. */
-  const LEVEL = -12 * RAD;
+  /** How steeply you look down on an arm; its constellations face you. */
+  const DOWN = 76 * RAD;
   const facing = (yaw: number, pitch: number): [Vec, Vec, Vec] => {
     const F: Vec = [-Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
     const R = unit(cross(F, [0, 1, 0]));
@@ -291,10 +302,10 @@ const create: CreateWorld = (cv, opt) => {
       return { x: 0, y: 0, z: 0, yaw: goal.yaw, pitch, roll: (tall ? -16 : -11) * RAD, far: Math.log(far), ox: 0, oy: free.y - h / 2 - sag };
     }
     const free = room(g ? opt.covered() : a.covered), yaw = goal.yaw + turn(goal.yaw, a.yaw);
-    const base = { yaw, pitch: LEVEL, roll: 0, ox: free.x - w / 2, oy: free.y - h / 2 };
+    const base = { yaw, pitch: DOWN, roll: 0, ox: free.x - w / 2, oy: free.y - h / 2 };
     if (g) {
-      const [R, U, F] = facing(a.yaw, LEVEL), at = a.at.map((v, j) => v + R[j] * g.x + U[j] * g.y + F[j] * g.z);
-      return { ...base, pitch: -5 * RAD, x: at[0], y: at[1], z: at[2], oy: base.oy - 8, far: Math.log((f * FIG) / Math.min(free.h * 0.62, free.w * 0.62)) };
+      const [R, U, F] = facing(a.yaw, DOWN), at = a.at.map((v, j) => v + R[j] * g.x + U[j] * g.y + F[j] * g.z);
+      return { ...base, x: at[0], y: at[1], z: at[2], oy: base.oy - 8, far: Math.log((f * FIG) / Math.min(free.h * 0.62, free.w * 0.62)) };
     }
     return { ...base, x: a.at[0], y: a.at[1], z: a.at[2], far: Math.log(reachOf(a)) };
   };
@@ -319,6 +330,7 @@ const create: CreateWorld = (cv, opt) => {
     if (!gpu) return;
     const lit = new Float32Array(MAX_ARMS), some = arms.some((a) => a.lit > 0.01), up = Math.max(0, ...arms.map((a) => a.lit));
     arms.forEach((a, i) => { lit[i % MAX_ARMS] = a.lit * 1.15; });
+    const pack = gpu.kind === gl.UNSIGNED_BYTE ? mix(1, 4, clamp(inside)) : 1;
     const W = cv.width, H = cv.height, hw = Math.max(1, Math.ceil(W / (4 * q))), hh = Math.max(1, Math.ceil(H / (4 * q)));
     // The black hole on screen: middle (y up), how far it throws light, and how deep it lies.
     const deep = -dot(eye, F), dist = Math.hypot(...eye), size = (HOLE * f) / Math.sqrt(Math.max(1e-4, dist * dist - HOLE * HOLE));
@@ -329,7 +341,8 @@ const create: CreateWorld = (cv, opt) => {
       for (const [n, size, at] of [['p', 3, 0], ['c', 4, 3], ['k', 4, 7]] as const) { const l = gl.getAttribLocation(prog.p, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, FLOATS * 4, at * 4); }
       gl.uniform3f(prog.u('eye'), ...eye); gl.uniform3f(prog.u('R'), ...R); gl.uniform3f(prog.u('U'), ...U); gl.uniform3f(prog.u('F'), ...F);
       gl.uniform4f(prog.u('view'), f, cam.ox, w / 2, h / 2); gl.uniform4f(prog.u('hole'), ...hole); gl.uniform3f(prog.u('tune'), scale, soft, cam.oy); gl.uniform1f(prog.u('t'), still ? 0 : t);
-      gl.uniform1f(prog.u('thin'), mix(1, 0.36, inside)); // edge on, the disc is many times deeper
+      gl.uniform1f(prog.u('thin'), mix(1, 0.6, inside)); // quieter behind the constellations
+      gl.uniform1f(prog.u('pack'), pack);
       gl.uniform1f(prog.u('dim'), some ? 1 - 0.5 * up : 1); gl.uniform1fv(prog.u('lit[0]'), lit);
       if (soft) gl.uniform1f(prog.u('grain'), gpu?.kind === gl.UNSIGNED_BYTE ? 1 : 0); else { gl.uniform1i(prog.u('s'), 0); gl.uniform2f(prog.u('res'), W, H); }
       gl.drawArrays(gl.POINTS, 0, buf.n);
@@ -340,7 +353,7 @@ const create: CreateWorld = (cv, opt) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND);
     gl.useProgram(gpu.merge.p); gl.bindBuffer(gl.ARRAY_BUFFER, gpu.quad.b);
     const l = gl.getAttribLocation(gpu.merge.p, 'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
-    gl.uniform1i(gpu.merge.u('s'), 0); gl.uniform1f(gpu.merge.u('gain'), mix(1, 1.15, inside)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform1i(gpu.merge.u('s'), 0); gl.uniform1f(gpu.merge.u('pack'), pack); gl.uniform1f(gpu.merge.u('gain'), mix(1, 1.15, inside)); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); points(gpu.star, gpu.near, q, 0);
     if (show <= 0) return;
     const well = gpu.well;
@@ -370,7 +383,7 @@ const create: CreateWorld = (cv, opt) => {
     const edge = place.entry || listed ? w - opt.covered().right - 90 : 1e9; // nothing stray behind the panel
     c.strokeStyle = c.fillStyle = INK; c.lineCap = 'round';
     for (const a of arms) {
-      const [aR, aU, aF] = facing(a.yaw, LEVEL), k = a.near, X = blend(R, aR, k), Y = blend(U, aU, k), Z = blend(F, aF, k), mine = a === here;
+      const [aR, aU, aF] = facing(a.yaw, DOWN), k = a.near, X = blend(R, aR, k), Y = blend(U, aU, k), Z = blend(F, aF, k), mine = a === here;
       const arrival = Math.exp(base.far), grow = mix(1.45, 1, k), hub = a.out.map((v, j) => mix(v, a.at[j], k)), seen = smooth(clamp(k * 1.7 - 0.5)) * clamp(1 - gone * 2.5); // from outside, only its name
       for (const g of a.figs) {
         const isHot = hot === `entry:${g.key}` || told === `entry:${g.key}` || (mine && place.entry === g.key), others = mine && place.entry && place.entry !== g.key;
@@ -422,7 +435,7 @@ const create: CreateWorld = (cv, opt) => {
       if (home && !hot && !told && !drag) goal.yaw -= 0.035 * clamp(idle / 2) * dt;
     }
     if (away) { goal.yaw = base.yaw; goal.pitch = base.pitch; } else if (home) goal.pitch = clamp(goal.pitch, 6 * RAD, 84 * RAD);
-    else { goal.yaw = clamp(goal.yaw, base.yaw - 1.15, base.yaw + 1.15); goal.pitch = clamp(goal.pitch, -30 * RAD, 48 * RAD); }
+    else { goal.yaw = clamp(goal.yaw, base.yaw - 1.15, base.yaw + 1.15); goal.pitch = clamp(goal.pitch, 40 * RAD, 84 * RAD); }
     const ease = (rate: number) => (still ? 1 : 1 - Math.exp(-dt * rate));
     for (const k of AXES) {
       if (still) { cam[k] = goal[k]; continue; }
@@ -495,7 +508,7 @@ const create: CreateWorld = (cv, opt) => {
     if (id === 'about') opt.onAbout();
     else if (id.startsWith('topic:')) { const a = armOf(id.slice(6)); if (a) opt.onTopic(a.name); }
     else if (id) opt.onEntry(id.slice(6));
-    else if (place.entry) opt.onBack();
+    else if (place.topic) opt.onBack(); // empty sky: one step out
   };
   const leave = () => { if (!drag) { hot = ''; nx = ny = 0; redraw(); } };
   const wheel = (e: WheelEvent) => { e.preventDefault(); zoom(-clamp(e.deltaY, -120, 120) * 0.0016); };

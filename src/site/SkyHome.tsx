@@ -39,6 +39,8 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
   const tags = useRef(new Map<string, HTMLElement>());
   const live = useRef<World | null>(null);
   const [touched, setTouched] = useState(false);
+  /** Has found the way back out of a section, so the hint for it can go. */
+  const [returned, setReturned] = useState(false);
   const [lit, setLit] = useState('');
   const [failed, setFailed] = useState(false);
 
@@ -49,7 +51,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
     if (entry) next.set('see', entry);
     setQuery(next);
   };
-  const back = () => { if (place.entry) go(place.topic); else if (place.topic) go(null); };
+  const back = () => { if (place.entry) go(place.topic); else if (place.topic) { setReturned(true); go(null); } };
   const open = (key: string) => { const t = topics.find((x) => x.entries.some((e) => e.key === key)); if (t && !t.listed) go(t.name, key); };
 
   // The world is made once per visit; these keep its callbacks current.
@@ -165,6 +167,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
           <button key={t.name} type="button" aria-pressed={t.name === place.topic} {...light(`topic:${t.name}`)} onClick={() => go(t.name)}>{t.name}</button>
         ))}
       </nav>
+      {!returned && topic && !topic.listed && !cur && <p className="sky-tip">{mouse ? 'Click empty sky to go back to the whole galaxy.' : 'Tap empty sky to go back to the whole galaxy.'}</p>}
       {!touched && !place.topic && <p className="sky-tip">{mouse ? 'Drag to look around. Click a section to fly there.' : 'Drag to look around. Tap a section to fly there.'}</p>}
     </div>
   );
