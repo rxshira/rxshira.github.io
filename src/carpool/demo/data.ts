@@ -1,7 +1,7 @@
 /**
  * Sample data and helpers for the carpool toy demo (CarpoolClosed).
  *
- * Everything here is made up: fictional names, example.com emails, 555-01xx
+ * Everything here is made up: bird names, example.com emails, 555-01xx
  * phone numbers and approximate neighbourhood-level coordinates. Nothing is
  * fetched or sent; routes are drawn locally as a bent straight line.
  */
@@ -71,7 +71,7 @@ export const ME_ID = 'demo_me';
 
 /** The visitor's pre-filled profile. Downtown San Jose is the real app's fallback location. */
 export const DEFAULT_PROFILE: DemoProfile = {
-  full_name: 'Robin Demo',
+  full_name: 'American Robin',
   phone_number: '(555) 010-0100',
   address: '1 Example St, San Jose, CA',
   zip_code: '95113',
@@ -88,7 +88,7 @@ const u = (
   car_description?: string,
 ): DemoUser => ({
   id, full_name, zip_code, latitude, longitude, has_car, preferred_arrival_time, access_status, created_order,
-  email: `${full_name.split(' ')[0].toLowerCase()}@example.com`,
+  email: `${full_name.split(' ').pop()?.toLowerCase()}@example.com`,
   phone_number: `(555) 010-0${(100 + created_order).toString().slice(-3)}`,
   address: `${city}, CA`,
   seats_available: has_car ? 3 : 0,
@@ -96,31 +96,31 @@ const u = (
 });
 
 export const SAMPLE_USERS: DemoUser[] = [
-  u('d_mika', 'Mika Sol', '95125', 'Willow Glen', 37.3030, -121.8990, true, '09:00', 'approved', 1, 'Blue hatchback'),
-  u('d_theo', 'Theo Marsh', '95008', 'Campbell', 37.2872, -121.9500, true, '09:00', 'approved', 2, 'Grey sedan'),
-  u('d_ines', 'Ines Okafor', '95050', 'Santa Clara', 37.3541, -121.9552, true, '08:30', 'approved', 3, 'White SUV'),
-  u('d_kai', 'Kai Brennan', '95148', 'Evergreen', 37.3150, -121.7900, true, '09:00', 'approved', 4, 'Red compact'),
-  u('r_juno', 'Juno Park', '95120', 'Almaden', 37.2200, -121.8600, false, '09:00', 'approved', 5),
-  u('r_ravi', 'Ravi Lund', '94086', 'Sunnyvale', 37.3688, -122.0363, false, '09:00', 'approved', 6),
-  u('r_noa', 'Noa Quill', '95035', 'Milpitas', 37.4323, -121.8996, false, '08:30', 'approved', 7),
-  u('r_eli', 'Eli Vance', '95014', 'Cupertino', 37.3230, -122.0322, false, '09:00', 'approved', 8),
-  u('p_sana', 'Sana Wilde', '95037', 'Morgan Hill', 37.1305, -121.6544, true, '09:00', 'pending', 9, 'Green wagon'),
-  u('p_omar', 'Omar Fenn', '95030', 'Los Gatos', 37.2358, -121.9624, false, '09:00', 'pending', 10),
-  u('p_lia', 'Lia Moreau', '94040', 'Mountain View', 37.3861, -122.0839, false, '08:30', 'pending', 11),
-  { ...u('x_dex', 'Dex Arden', '94538', 'Fremont', 37.5485, -121.9886, false, '09:00', 'rejected', 12), rejection_reasons: ['offer'] },
+  u('d_jay', 'Blue Jay', '95125', 'Willow Glen', 37.3030, -121.8990, true, '09:00', 'approved', 1, 'Blue hatchback'),
+  u('d_heron', 'Grey Heron', '95008', 'Campbell', 37.2872, -121.9500, true, '09:00', 'approved', 2, 'Grey sedan'),
+  u('d_egret', 'Snowy Egret', '95050', 'Santa Clara', 37.3541, -121.9552, true, '08:30', 'approved', 3, 'White SUV'),
+  u('d_cardinal', 'Northern Cardinal', '95148', 'Evergreen', 37.3150, -121.7900, true, '09:00', 'approved', 4, 'Red compact'),
+  u('r_owl', 'Barn Owl', '95120', 'Almaden', 37.2200, -121.8600, false, '09:00', 'approved', 5),
+  u('r_finch', 'House Finch', '94086', 'Sunnyvale', 37.3688, -122.0363, false, '09:00', 'approved', 6),
+  u('r_waxwing', 'Cedar Waxwing', '95035', 'Milpitas', 37.4323, -121.8996, false, '08:30', 'approved', 7),
+  u('r_goose', 'Canada Goose', '95014', 'Cupertino', 37.3230, -122.0322, false, '09:00', 'approved', 8),
+  u('p_kingfisher', 'Green Kingfisher', '95037', 'Morgan Hill', 37.1305, -121.6544, true, '09:00', 'pending', 9, 'Green wagon'),
+  u('p_turkey', 'Wild Turkey', '95030', 'Los Gatos', 37.2358, -121.9624, false, '09:00', 'pending', 10),
+  u('p_puffin', 'Atlantic Puffin', '94040', 'Mountain View', 37.3861, -122.0839, false, '08:30', 'pending', 11),
+  { ...u('x_cuckoo', 'Common Cuckoo', '94538', 'Fremont', 37.5485, -121.9886, false, '09:00', 'rejected', 12), rejection_reasons: ['offer'] },
 ];
 
 export const SAMPLE_REQUESTS: DemoRequest[] = [
-  { id: 'req_seed_1', sender_id: 'r_juno', receiver_id: 'd_kai', type: 'pickup_request', status: 'pending' },
-  { id: 'req_seed_2', sender_id: 'd_ines', receiver_id: 'r_noa', type: 'drive_offer', status: 'accepted' },
+  { id: 'req_seed_1', sender_id: 'r_owl', receiver_id: 'd_cardinal', type: 'pickup_request', status: 'pending' },
+  { id: 'req_seed_2', sender_id: 'd_egret', receiver_id: 'r_waxwing', type: 'drive_offer', status: 'accepted' },
 ];
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
 
 export const seedLogs = (): DemoLog[] => [
-  { id: 'log_3', user_name: 'Juno Park', action: 'request_sent', details: 'Sent request to Kai Brennan.', type: 'info', created_at: minutesAgo(12) },
-  { id: 'log_2', user_name: 'admin', action: 'user_rejected', details: 'Rejected intern: Dex Arden (dex@example.com). Reasons: offer', type: 'warning', created_at: minutesAgo(48) },
-  { id: 'log_1', user_name: 'admin', action: 'user_approved', details: 'Approved intern: Mika Sol (mika@example.com)', type: 'success', created_at: minutesAgo(95) },
+  { id: 'log_3', user_name: 'Barn Owl', action: 'request_sent', details: 'Sent request to Northern Cardinal.', type: 'info', created_at: minutesAgo(12) },
+  { id: 'log_2', user_name: 'admin', action: 'user_rejected', details: 'Rejected intern: Common Cuckoo (cuckoo@example.com). Reasons: offer', type: 'warning', created_at: minutesAgo(48) },
+  { id: 'log_1', user_name: 'admin', action: 'user_approved', details: 'Approved intern: Blue Jay (jay@example.com)', type: 'success', created_at: minutesAgo(95) },
 ];
 
 export const REJECTION_OPTIONS = [
