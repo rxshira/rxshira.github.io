@@ -145,6 +145,27 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
   });
   const reach = (t: { name: SectionName; listed?: boolean }) => t.name === place.topic && !t.listed && !place.entry;
   const mouse = matchMedia('(hover: hover)').matches;
+  // What to try next, until it has been done once.
+  const hint = away ? '' : !place.topic
+    ? !touched && (mouse ? 'Drag to look around. Click a section to fly there.' : 'Drag to look around. Tap a section to fly there.')
+    : !returned && !topic?.listed && !cur && (mouse ? 'Click empty sky to go back to the whole galaxy.' : 'Tap empty sky to go back to the whole galaxy.');
+  // It fades in only for someone who does nothing for a while, and goes once they do something.
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    if (!hint) return;
+    let t = 0;
+    const wait = () => { clearTimeout(t); t = window.setTimeout(() => setIdle(true), 8000); };
+    const act = () => { setIdle(false); wait(); };
+    wait();
+    // Moving the mouse puts it off, but doesn't take it away again while it is being read.
+    window.addEventListener('pointermove', wait);
+    for (const e of ['pointerdown', 'wheel', 'keydown'] as const) window.addEventListener(e, act, { passive: true });
+    return () => {
+      clearTimeout(t); setIdle(false);
+      window.removeEventListener('pointermove', wait);
+      for (const e of ['pointerdown', 'wheel', 'keydown'] as const) window.removeEventListener(e, act);
+    };
+  }, [hint]);
 
   return (
     <div className={`site pg-sky${away ? ` gone to-${away}` : ''}`} aria-hidden={!!away} {...(away ? { inert: '' } : {})}>
@@ -183,8 +204,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
           <button key={t.name} type="button" aria-pressed={t.name === place.topic} {...light(`topic:${t.name}`)} onClick={() => go(t.name)}>{t.name}</button>
         ))}
       </nav>
-      {!returned && topic && !topic.listed && !cur && <p className="sky-tip">{mouse ? 'Click empty sky to go back to the whole galaxy.' : 'Tap empty sky to go back to the whole galaxy.'}</p>}
-      {!touched && !place.topic && <p className="sky-tip">{mouse ? 'Drag to look around. Click a section to fly there.' : 'Drag to look around. Tap a section to fly there.'}</p>}
+      {hint && <p key={hint} className={`sky-tip${idle ? ' on' : ''}`}>{hint}</p>}
     </div>
   );
 };

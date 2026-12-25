@@ -88,7 +88,7 @@
 .sky-bar button[aria-pressed=true]{color:#FFFFFF;text-shadow:0 0 14px rgba(255,143,188,.95),0 0 4px rgba(255,255,255,.35)}.sky-bar button[aria-pressed=true]::after{opacity:1;transform:none}
 .sky-panel{position:absolute;z-index:3;top:clamp(96px,14vh,126px);right:clamp(20px,5vw,64px);bottom:84px;width:min(460px,38vw);display:flex;flex-direction:column}
 .sky-x{position:absolute;z-index:1;top:-6px;right:0}.sky-panel h2{padding-right:56px}
-.sky-tip{position:absolute;z-index:1;left:0;right:0;bottom:74px;margin:0;text-align:center;font-size:16px;color:#C3C5CD;text-shadow:0 0 8px #08090D;pointer-events:none}
+.sky-tip{position:absolute;z-index:1;left:0;right:0;bottom:74px;margin:0;text-align:center;font-size:16px;color:#C3C5CD;text-shadow:0 0 8px #08090D;pointer-events:none;opacity:0;transition:opacity .4s}.sky-tip.on{opacity:1;transition:opacity 3s ease-in}
 @media (max-width:900px){.sky-panel{top:auto;left:0;right:0;bottom:0;width:auto;height:56vh;padding:18px 20px;animation:none!important}
 /* No sheet: the sky itself goes soft and dark behind the text, fading in from nothing at the top. */
 .sky-panel::before{content:'';position:absolute;z-index:-1;inset:-72px 0 0;pointer-events:none;background:linear-gradient(rgba(8,9,13,0),rgba(8,9,13,.5) 90px,rgba(8,9,13,.66));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);-webkit-mask-image:linear-gradient(transparent,#000 110px);mask-image:linear-gradient(transparent,#000 110px);animation:site-arrive .45s ease-out}
@@ -152,5 +152,5 @@ html.calm .band canvas,html.calm .page,html.calm .page *,html.calm .pg-sky,html.
 .page.leaving{opacity:0;animation:none;transition:opacity .26s ease-in;pointer-events:none}
 @keyframes page-in{from{opacity:0}}@keyframes page-surface{from{opacity:0;transform:scale(.965)}}
 .pg-sky{transition:opacity .3s}.pg-sky.gone{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s .65s,visibility 0s 1.2s}.pg-sky.to-about{transition:opacity .4s 1.3s,visibility 0s 1.8s}
-.sky-bar,.sky-tip,.sky-head{transition:opacity .5s .55s}.gone .sky-bar,.gone .sky-tip,.gone .sky-head{transition:opacity .3s}.gone .sky-bar,.gone .sky-tip,.to-about .sky-head{opacity:0}
+.sky-bar,.sky-head{transition:opacity .5s .55s}.gone .sky-bar,.gone .sky-head{transition:opacity .3s}.gone .sky-bar,.to-about .sky-head{opacity:0}
 @media (prefers-reduced-motion:reduce){.sky-panel::before,.sky-panel>*,.site .sky.open{animation:none!important}.page,.page.is-about{animation:none!important}.page.leaving,.pg-sky,.pg-sky.gone{transition:none!important}}
