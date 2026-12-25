@@ -353,6 +353,8 @@ const create: CreateWorld = (cv, opt) => {
   };
   const HALO = sprite('241,241,238', true);
 
+  /** Where "About me" sits: on the disc beside the core, so it goes round with the arms. In front as you arrive. */
+  const ABOUT: Vec = [2 * Math.sin(0.5), 0, 2 * Math.cos(0.5)];
   const sketch = () => {
     c.setTransform(q, 0, 0, q, 0, 0); c.clearRect(0, 0, w, h);
     if (shade > 0.01) { // the open panel gets quiet sky behind it
@@ -406,7 +408,7 @@ const create: CreateWorld = (cv, opt) => {
       if (name) tags.push({ id: `topic:${a.name}`, x: name[0], y: name[1] - 18, slide: true, rank: hot === `topic:${a.name}` ? -1 : 0 });
     }
     c.globalAlpha = 1;
-    if (clear) { const m = project([0, 0, 0]); if (m) { spots.push({ id: 'about', x: m[0], y: m[1], r: (0.85 * f) / m[2] }); tags.push({ id: 'about', x: m[0], y: m[1] + (0.95 * f) / m[2], rank: 500 }); } }
+    if (clear) { const m = project([0, 0, 0]); if (m) { spots.push({ id: 'about', x: m[0], y: m[1], r: (0.85 * f) / m[2] }); const n = project(ABOUT.map((v) => v * (w < h ? 0.85 : 1)) as Vec); if (n) tags.push({ id: 'about', x: n[0], y: n[1] - 14, rank: 500, snug: true }); } }
     placeTags(begun ? tags : [], hot || told, w, h);
   };
 

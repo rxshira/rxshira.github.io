@@ -77,6 +77,8 @@ export interface Tag {
   rank: number;
   /** Rather than hide when it would overlap another, move up or down just enough. */
   slide?: boolean;
+  /** May come close to other names, so that only the empty margins overlap. */
+  snug?: boolean;
 }
 
 /** Moves the name tags. Tags left out are hidden; ones that would overlap or leave the window are too. */
@@ -95,7 +97,8 @@ export const createTags = (ids: string[], find: (id: string) => HTMLElement | nu
         if (k) g.y = g.y + th / 2 < (k[2] + k[3]) / 2 ? k[2] - th : k[3];
       }
       if (Math.abs(x - (g.x - tw / 2)) > tw * 0.6 || g.y < 0 || g.y + th > h) continue;
-      if (g.rank >= 0 && kept.some((k) => x < k[1] && x + tw > k[0] && g.y < k[3] && g.y + th > k[2])) continue;
+      const e = g.snug ? 12 : 0;
+      if (g.rank >= 0 && kept.some((k) => x + e < k[1] && x + tw - e > k[0] && g.y + e / 2 < k[3] && g.y + th - e / 2 > k[2])) continue;
       kept.push([x, x + tw, g.y, g.y + th]);
       shown.add(g.id);
       el.style.transform = `translate(${x.toFixed(1)}px, ${g.y.toFixed(1)}px)`;
