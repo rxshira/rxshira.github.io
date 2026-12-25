@@ -132,8 +132,22 @@ const hash = (s: string) => {
 };
 
 /** Never handed out automatically: these came later, and a longer list would reshuffle everyone's picks. */
-const BY_NAME_ONLY = new Set(['sigma']);
+const BY_NAME_ONLY = new Set(['sigma', 'bell-curve', 'question']);
 const AUTO_SKIES = SKY_NAMES.filter((n) => !BY_NAME_ONLY.has(n));
+
+/** What a subject looks like in the sky, most particular first. For items with no constellation chosen in the admin. */
+const SUBJECTS: [RegExp, string][] = [
+  [/sparrow/, 'sparrow'], [/lovelace|punch.?card/, 'punch-card'], [/carpool|ride.?shar/, 'carpool'],
+  [/cubesat|satellite/, 'cubesat'], [/interferomet|gravitational|\blaser/, 'interferometer'], [/spectr(al|um|omet)/, 'spectrum'],
+  [/rocket/, 'rocket'], [/\bavl\b|search tree/, 'avl-tree'], [/orchestrat/, 'orchestrator'], [/neural|machine learning/, 'neural-net'],
+  [/robo.*\bgrader|robot path|path planning/, 'robot-path'], [/robot/, 'robot'],
+  [/functional programming|lambda/, 'lambda'], [/\btypes?\b|proof|logic/, 'turnstile'],
+  [/scholarship/, 'star'], [/nominee|judging|finalist/, 'trophy'], [/nasa|\bspace\b|planet/, 'planet'], [/award|prize|medal/, 'trophy'],
+  [/council|debate|speech|speaker/, 'speech'], [/outreach|civil eng/, 'bridge'], [/foundation|global|international/, 'globe'],
+  [/music|\bsong/, 'music'], [/photo/, 'camera'], [/\bgame/, 'gamepad'], [/telescope|astronom/, 'telescope'], [/security|crypto/, 'lock'], [/database/, 'database'],
+];
+const skyFor = (text: string, used: Set<string>) =>
+  SUBJECTS.find(([is, sky]) => !used.has(sky) && sky in CONSTELLATIONS && is.test(text.toLowerCase()))?.[1];
 
 /** A constellation for an item with none set: stable, and avoids ones already used. */
 const pickSky = (seed: string, used: Set<string>) => {
@@ -252,9 +266,17 @@ const fromVolunteering = (v: WithDisplay<Volunteering>, suggest?: SuggestFor): D
 /** Give every draft a unique key and a constellation (set, designed, or picked). */
 const finish = (drafts: Draft[]): Entry[] => {
   const used = new Set(drafts.map((d) => d.sky).filter(Boolean) as string[]);
+  // Chosen ones first, then whatever a title is about, then the rest of its text, then any.
+  const skies = drafts.map((d) => d.sky);
+  for (const text of [(d: Draft) => `${d.full} ${d.title}`, (d: Draft) => `${d.org} ${d.tags} ${d.body}`]) {
+    drafts.forEach((d, i) => {
+      const sky = skies[i] ?? skyFor(text(d), used);
+      if (sky) { skies[i] = sky; used.add(sky); }
+    });
+  }
   const keys = new Set<string>();
-  return drafts.map(({ seed, ...d }) => {
-    const sky = d.sky ?? pickSky(seed, used);
+  return drafts.map(({ seed, ...d }, i) => {
+    const sky = skies[i] ?? pickSky(seed, used);
     used.add(sky);
     let key = seed;
     for (let i = 2; keys.has(key); i++) key = `${seed}~${i}`;
@@ -288,7 +310,7 @@ export const buildTopics = (c: ContentLists, suggest?: SuggestFor): Topic[] => {
 };
 
 /** One link on the About page, as stored in settings.aboutLinks. */
-const DEPARTMENT_SKIES: Record<string, string> = { 'computer science': 'code', robotics: 'robot-arm', physics: 'wave', mathematics: 'sigma', statistics: 'spectrum', philosophy: 'turnstile' };
+const DEPARTMENT_SKIES: Record<string, string> = { 'computer science': 'code', robotics: 'robot-arm', physics: 'wave', mathematics: 'sigma', statistics: 'bell-curve', philosophy: 'question' };
 
 /** Courses by department (their "category" in the admin), both in stored order. */
 export const groupCourses = (courses: Course[]): [string, Course[]][] => {

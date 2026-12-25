@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { buildCourses, buildTopics, type Entry, type SectionName } from '../lib/entries';
 import { CloseX, CourseGroups, EntryDetail, SiteHeader } from './common';
-import { isPlaceholder } from './util';
+import { isPlaceholder, reducedMotion } from './util';
 import type { Away, Place, World } from './worlds/world';
 import '../styles/site.css';
 
@@ -86,6 +86,12 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
 
   useLayoutEffect(() => { live.current?.go({ topic: place.topic, entry: place.entry, away }); }, [place.topic, place.entry, away]);
   useEffect(() => { live.current?.hover(lit); }, [lit]);
+  // On a phone the section bar scrolls: keep the current one in view.
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const b = bar.current, on = b?.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (b && on) b.scrollTo({ left: on.offsetLeft - (b.clientWidth - on.offsetWidth) / 2, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }, [place.topic]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !now.current.place.away) now.current.back(); };
     document.addEventListener('keydown', onKey);
@@ -129,7 +135,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
           <div className="thin"><CourseGroups courses={courses} lit={topic.entries.find((e) => lit === `entry:${e.key}`)?.title} /></div>
         </article>
       )}
-      <nav className="sky-bar" aria-label="Sections">
+      <nav ref={bar} className="sky-bar" aria-label="Sections">
         <button type="button" aria-pressed={!place.topic} onClick={() => go(null)}>Whole sky</button>
         {topics.map((t) => (
           <button key={t.name} type="button" aria-pressed={t.name === place.topic} {...light(`topic:${t.name}`)} onClick={() => go(t.name)}>{t.name}</button>

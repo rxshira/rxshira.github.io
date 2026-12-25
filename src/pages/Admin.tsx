@@ -29,7 +29,7 @@ const TABS: { id: Tab; label: string; note?: string }[] = [
   { id: 'teaching', label: 'Teaching' },
   { id: 'awards', label: 'Honors' },
   { id: 'volunteering', label: 'Leadership' },
-  { id: 'courses', label: 'Courses', note: 'About page' },
+  { id: 'courses', label: 'Courses', note: 'Resume page' },
   { id: 'settings', label: 'Settings' },
 ];
 const LIST_LABELS: Record<ListKey, string> = { work: 'Experience', research: 'Research', projects: 'Projects' };
