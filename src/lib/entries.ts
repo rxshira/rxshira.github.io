@@ -145,12 +145,12 @@ const hash = (s: string) => {
 };
 
 /** Never handed out automatically: these came later, and a longer list would reshuffle everyone's picks. */
-const BY_NAME_ONLY = new Set(['sigma', 'bell-curve', 'question']);
+const BY_NAME_ONLY = new Set(['sigma', 'bell-curve', 'question', 'weave']);
 const AUTO_SKIES = SKY_NAMES.filter((n) => !BY_NAME_ONLY.has(n));
 
 /** What a subject looks like in the sky, most particular first. For items with no constellation chosen in the admin. */
 const SUBJECTS: [RegExp, string][] = [
-  [/sparrow/, 'sparrow'], [/lovelace|punch.?card/, 'punch-card'], [/carpool|ride.?shar/, 'carpool'],
+  [/\bplaid\b/, 'weave'], [/sparrow/, 'sparrow'], [/lovelace|punch.?card/, 'punch-card'], [/carpool|ride.?shar/, 'carpool'],
   [/cubesat|satellite/, 'cubesat'], [/interferomet|gravitational|\blaser/, 'interferometer'], [/spectr(al|um|omet)/, 'spectrum'],
   [/rocket/, 'rocket'], [/\bavl\b|search tree/, 'avl-tree'], [/orchestrat/, 'orchestrator'], [/neural|machine learning/, 'neural-net'],
   [/robo.*\bgrader|robot path|path planning/, 'robot-path'], [/robot/, 'robot'],
