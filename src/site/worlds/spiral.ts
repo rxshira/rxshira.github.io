@@ -302,7 +302,7 @@ const create: CreateWorld = (cv, opt) => {
   const cam = zero(), vel = zero();
   let goal = zero(), base = zero(), pull = 3.4;
   for (const k of AXES) vel[k] = 0;
-  let gone = opt.from ? 1 : 0, rest = 0, begun = false, idle = 0, sy = 0, sp = 0, mx = 0, my = 0, nx = 0, ny = 0, shade = 0, inside = 0, open = 0, asked = false;
+  let gone = opt.from || opt.start.away ? 1 : 0, rest = 0, hush = 0, stale = false, dead = false, begun = false, idle = 0, sy = 0, sp = 0, mx = 0, my = 0, nx = 0, ny = 0, shade = 0, inside = 0, open = 0, asked = false;
   const travel = (to: Place) => { const inHole = place.away === 'about' && !to.away; place = { ...to }; if (armOf(to.topic)?.listed) hang(); base = viewOf(place); goal = { ...base }; sy = sp = 0; idle = 0; pull = to.away === 'about' || inHole ? 2.6 : 3.4; asked = false; };
 
   let R: Vec = [1, 0, 0], U: Vec = [0, 1, 0], F: Vec = [0, 0, -1], eye: Vec = [0, 0, 0];
@@ -369,7 +369,7 @@ const create: CreateWorld = (cv, opt) => {
       const [aR, aU, aF] = facing(a.yaw, LEVEL), k = a.near, X = blend(R, aR, k), Y = blend(U, aU, k), Z = blend(F, aF, k), mine = a === here;
       const arrival = Math.exp(base.far), grow = mix(1.45, 1, k), hub = a.out.map((v, j) => mix(v, a.at[j], k)), seen = smooth(clamp(k * 1.7 - 0.5)) * clamp(1 - gone * 2.5); // from outside, only its name
       for (const g of a.figs) {
-        const isHot = hot === `entry:${g.key}` || (mine && place.entry === g.key), others = mine && place.entry && place.entry !== g.key;
+        const isHot = hot === `entry:${g.key}` || told === `entry:${g.key}` || (mine && place.entry === g.key), others = mine && place.entry && place.entry !== g.key;
         const alpha = seen * (others ? mix(1, 0.14, open) : 1) ;
         if (alpha < 0.02) continue;
         const at: Vec = [0, 1, 2].map((j) => hub[j] + (X[j] * g.x + Y[j] * g.y) * grow + Z[j] * g.z * k) as Vec, m = project(at);
@@ -454,9 +454,12 @@ const create: CreateWorld = (cv, opt) => {
   let went = 0, last = 0;
   const local = (e: PointerEvent | WheelEvent): [number, number] => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
   const zoom = (by: number) => {
+    const now = performance.now() / 1000;
+    // What is left of the flick that already took you one level out.
+    if (by < 0 && now < hush) { hush = Math.max(hush, now + 0.35); return; }
     opt.onTouch(); idle = 0;
     goal.far = clamp(goal.far - by, base.far - (place.topic ? 0.75 : 1.05), base.far + (place.topic ? 1 : 0.45));
-    if (place.topic && !asked && goal.far > base.far + 0.7) { asked = true; opt.onBack(); }
+    if (place.topic && !asked && goal.far > base.far + 0.7) { asked = true; hush = now + 0.5; opt.onBack(); }
     redraw();
   };
   const down = (e: PointerEvent) => { cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, local(e)); drag = true; went = fingers.size > 1 ? 99 : 0; sy = sp = 0; last = e.timeStamp; };
@@ -491,10 +494,14 @@ const create: CreateWorld = (cv, opt) => {
   };
   const leave = () => { if (!drag) { hot = ''; nx = ny = 0; redraw(); } };
   const wheel = (e: WheelEvent) => { e.preventDefault(); zoom(-clamp(e.deltaY, -120, 120) * 0.0016); };
-  const lost = (e: Event) => { e.preventDefault(); gpu = null; };
-  const found = () => { gpu = build(); shape(); };
+  let giveUp = 0;
+  const lost = (e: Event) => { e.preventDefault(); gpu = null; clearTimeout(giveUp); giveUp = window.setTimeout(() => { if (!gpu && !document.hidden) opt.onFail(); }, 4000); };
+  const found = () => { clearTimeout(giveUp); gpu = build(); if (gpu) shape(); else opt.onFail(); };
 
   function shape() {
+    // Hidden under another page: wait until it is needed.
+    if (begun && place.away && performance.now() / 1000 > rest) { stale = true; return; }
+    stale = false;
     w = cv.clientWidth; h = cv.clientHeight;
     if (!w || !h || !gl) return;
     q = Math.min(window.devicePixelRatio || 1, 2); f = h * 1.05; CELL_H = w > 900 ? 1.44 : 1.66;
@@ -509,12 +516,25 @@ const create: CreateWorld = (cv, opt) => {
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
+    placeTags.forget();
     hang();
-    const { yaw, pitch } = goal;
+    const { yaw, pitch } = goal, speed = pull;
+    // Mid-flight, only the destination changes; the camera keeps going.
+    const flying = AXES.some((k) => k !== 'yaw' && k !== 'pitch' && Math.abs(cam[k] - goal[k]) > (k === 'ox' || k === 'oy' ? 2 : 0.02));
+    if (!begun && opt.resume) goal.yaw = opt.resume.yaw;
     travel(place);
-    if (begun) { goal.yaw = yaw; goal.pitch = pitch; for (const k of AXES) if (k !== 'yaw' && k !== 'pitch') { cam[k] = goal[k]; vel[k] = 0; } } else {
+    if (begun) {
+      goal.yaw = yaw; goal.pitch = pitch;
+      if (flying) pull = speed; else for (const k of AXES) if (k !== 'yaw' && k !== 'pitch') { cam[k] = goal[k]; vel[k] = 0; }
+    } else {
       begun = true; Object.assign(cam, goal);
-      if (opt.from && !still) { Object.assign(cam, viewOf({ topic: null, entry: null, away: opt.from })); cam.yaw = goal.yaw; } else      if (place.topic) { inside = 1; for (const a of arms) a.near = a.name === place.topic ? 1 : 0; if (place.entry) open = shade = 1; }
+      if (opt.resume) {
+        Object.assign(cam, opt.resume);
+        inside = place.topic ? 1 : 0; open = place.entry ? 1 : 0; shade = place.entry || armOf(place.topic)?.listed ? 1 : 0;
+        for (const a of arms) a.near = a.name === place.topic ? 1 : 0;
+      } else
+      if (opt.from && !still) { Object.assign(cam, viewOf({ topic: null, entry: null, away: opt.from })); cam.yaw = goal.yaw; }
+      else if (place.topic) { inside = 1; for (const a of arms) a.near = a.name === place.topic ? 1 : 0; if (place.entry) open = shade = 1; }
       // Arrive from far out, turning.
       else if (!still) { cam.far += 1.15; cam.yaw += 0.9; cam.pitch += 0.35; pull = 1.9; }
     }
@@ -535,12 +555,15 @@ const create: CreateWorld = (cv, opt) => {
   document.addEventListener('visibilitychange', wake);
   const ro = new ResizeObserver(shape);
   ro.observe(cv);
+  void document.fonts?.ready.then(() => { if (!dead) { placeTags.forget(); redraw(); } });
   wake();
 
   return {
-    go: (to) => { if (to.topic === place.topic && to.entry === place.entry && to.away === place.away) return; hot = ''; rest = performance.now() / 1000 + (to.away === 'about' ? 1.75 : 1.15); if (!begun) { place = { ...to }; return; } travel(to); redraw(); if (!raf) wake(); },
+    go: (to) => { if (to.topic === place.topic && to.entry === place.entry && to.away === place.away) return; hot = ''; rest = performance.now() / 1000 + (to.away === 'about' ? 1.75 : 1.15); if (!begun) { place = { ...to }; return; } if (stale) shape(); travel(to); redraw(); if (!raf) wake(); },
     hover: (id) => { told = id; redraw(); },
+    view: () => (begun ? { ...cam } : null),
     destroy: () => {
+      dead = true; clearTimeout(giveUp);
       cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('visibilitychange', wake);
       for (const [n, fn] of hands) cv.removeEventListener(n, fn as EventListener);
       top.remove();

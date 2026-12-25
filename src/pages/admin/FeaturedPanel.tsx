@@ -30,8 +30,8 @@ export const FeaturedPanel = ({ lists, topics, busy, onStar, onMoveStarred }: {
       return (
         <Section key={listKey} title={TOPIC_OF[listKey]}
           note={items.length >= 5
-            ? `${items.length} entries: the front page shows 3, starred first.`
-            : `${items.length} ${items.length === 1 ? 'entry' : 'entries'}: all show on the front page, so stars don't change anything yet.`}>
+            ? `${items.length} entries: the Resume page shows 3, starred first.`
+            : `${items.length} ${items.length === 1 ? 'entry' : 'entries'}: all show on the Resume page, so stars don't change anything yet.`}>
           {items.length === 0 ? <Empty>No entries yet.</Empty> : (
             <ul className="border-t border-line">
               {ordered.map((p) => {
@@ -49,7 +49,7 @@ export const FeaturedPanel = ({ lists, topics, busy, onStar, onMoveStarred }: {
                       <p className="truncate text-[14.5px] text-muted">{entry?.meta || p.subtitle}</p>
                       {items.length >= 5 && (
                         <p className={`text-[13px] ${front.has(p.id) ? 'text-soft' : 'text-dim'}`}>
-                          {front.has(p.id) ? 'On the front page' : 'Under "See more"'}
+                          {front.has(p.id) ? 'On the Resume page' : 'Under "See more"'}
                         </p>
                       )}
                     </div>
@@ -60,7 +60,7 @@ export const FeaturedPanel = ({ lists, topics, busy, onStar, onMoveStarred }: {
               })}
             </ul>
           )}
-          {starred.length > 3 && <p className={hint}>Only the first 3 starred entries fit on the front page.</p>}
+          {starred.length > 3 && <p className={hint}>Only the first 3 starred entries fit on the Resume page.</p>}
         </Section>
       );
     })}

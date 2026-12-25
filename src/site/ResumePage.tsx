@@ -30,7 +30,7 @@ const clean = (t: Topic): Topic => {
   return { ...t, entries, hasMore, shown: hasMore ? starred.slice(0, 3) : entries };
 };
 
-/** The main page: six topic groups on the left, the constellation sky and panels on the right. */
+/** The Resume page: six topic groups on the left, the constellation sky and panels on the right. */
 const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) => {
   const { work, research, projects, teaching, awards, volunteering, courses } = useData();
   const topics = useMemo(

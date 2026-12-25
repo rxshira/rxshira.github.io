@@ -141,7 +141,7 @@ const SUBJECTS: [RegExp, string][] = [
   [/cubesat|satellite/, 'cubesat'], [/interferomet|gravitational|\blaser/, 'interferometer'], [/spectr(al|um|omet)/, 'spectrum'],
   [/rocket/, 'rocket'], [/\bavl\b|search tree/, 'avl-tree'], [/orchestrat/, 'orchestrator'], [/neural|machine learning/, 'neural-net'],
   [/robo.*\bgrader|robot path|path planning/, 'robot-path'], [/robot/, 'robot'],
-  [/functional programming|lambda/, 'lambda'], [/\btypes?\b|proof|logic/, 'turnstile'],
+  [/functional programming|lambda/, 'lambda'], [/\btypes?\b|\bproofs?\b|\blogic(al)?\b/, 'turnstile'],
   [/scholarship/, 'star'], [/nominee|judging|finalist/, 'trophy'], [/nasa|\bspace\b|planet/, 'planet'], [/award|prize|medal/, 'trophy'],
   [/council|debate|speech|speaker/, 'speech'], [/outreach|civil eng/, 'bridge'], [/foundation|global|international/, 'globe'],
   [/music|\bsong/, 'music'], [/photo/, 'camera'], [/\bgame/, 'gamepad'], [/telescope|astronom/, 'telescope'], [/security|crypto/, 'lock'], [/database/, 'database'],
@@ -309,7 +309,7 @@ export const buildTopics = (c: ContentLists, suggest?: SuggestFor): Topic[] => {
   });
 };
 
-/** One link on the About page, as stored in settings.aboutLinks. */
+/** The constellation for a department, by name. */
 const DEPARTMENT_SKIES: Record<string, string> = { 'computer science': 'code', robotics: 'robot-arm', physics: 'wave', mathematics: 'sigma', statistics: 'bell-curve', philosophy: 'question' };
 
 /** Courses by department (their "category" in the admin), both in stored order. */
@@ -337,6 +337,7 @@ export const buildCourses = (courses: Course[], taken: string[]): Entry[] => {
   });
 };
 
+/** One link on the About page, as stored in settings.aboutLinks. */
 export interface AboutLink {
   label: string;
   url: string;

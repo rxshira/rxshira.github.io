@@ -41,7 +41,6 @@ export const CloseX = ({ onClick, dataClose }: { onClick: () => void; dataClose?
   </button>
 );
 
-/** Portrait, name and tagline (Resume page only) plus the page/contact nav, shared by both pages. */
 /** Turns every animation on the site off, or back on. Hidden if the device already asks for less motion. */
 const MotionButton = () => {
   const calm = useCalm(), device = useDeviceCalm();
@@ -53,6 +52,7 @@ const MotionButton = () => {
   );
 };
 
+/** Portrait, name and tagline (not on About) plus the page/contact nav, shared by every page. */
 export const SiteHeader = ({ current }: { current: 'sky' | 'resume' | 'about' }) => {
   const { settings } = useData();
   const name = settings.name?.trim() || '';

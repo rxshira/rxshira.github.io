@@ -40,6 +40,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
   const live = useRef<World | null>(null);
   const [touched, setTouched] = useState(false);
   const [lit, setLit] = useState('');
+  const [failed, setFailed] = useState(false);
 
   const go = (name: SectionName | null, entry: string | null = null) => {
     if (name === place.topic && entry === place.entry) return;
@@ -57,18 +58,19 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
 
   // The world keeps the content it was built with, so rebuild it only if the content really changes.
   const content = useMemo(() => JSON.stringify(topics.map((t) => [t.name, t.entries.map((e) => [e.key, e.sky, e.title])])), [topics]);
+  const view = useRef<Record<string, number> | null>(null);
   useEffect(() => {
     let gone = false;
     const canvas = cv.current;
     if (!canvas || !now.current.topics.length) return;
-    // No WebGL: the Resume page has everything.
-    const fallback = () => { if (!gone && !now.current.place.away) void now.current.navigate('/resume', { replace: true }); };
+    const fail = () => { if (!gone) setFailed(true); };
     import('./worlds/spiral').then(({ default: create }) => {
       if (gone) return;
       live.current = create(canvas, {
         topics: now.current.topics,
         start: now.current.place,
         from: now.current.from,
+        resume: view.current,
         tag: (id) => tags.current.get(id) ?? null,
         covered: () => {
           const r = panel.current?.getBoundingClientRect();
@@ -80,11 +82,14 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
         onAbout: () => { void now.current.navigate('/about'); },
         onBack: () => now.current.back(),
         onTouch: () => setTouched(true),
+        onFail: fail,
       });
-      if (!live.current) fallback();
-    }).catch(fallback);
-    return () => { gone = true; live.current?.destroy(); live.current = null; };
+      if (live.current) { now.current.from = null; setFailed(false); } else fail();
+    }).catch(fail);
+    return () => { gone = true; view.current = live.current?.view() ?? view.current; live.current?.destroy(); live.current = null; };
   }, [content, calm]);
+  // The sky can't be drawn here (no WebGL, say): the Resume page has everything.
+  useEffect(() => { if (failed && !away) void now.current.navigate('/resume', { replace: true }); }, [failed, away]);
 
   useLayoutEffect(() => { live.current?.go({ topic: place.topic, entry: place.entry, away }); }, [place.topic, place.entry, away]);
   useEffect(() => { live.current?.hover(lit); }, [lit]);
@@ -100,6 +105,21 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  // Opening an entry moves the keyboard to its panel; closing it goes back to the entry's name.
+  const keys = useRef(false), was = useRef(place.entry);
+  useEffect(() => {
+    const key = () => { keys.current = true; }, point = () => { keys.current = false; };
+    document.addEventListener('keydown', key, true); document.addEventListener('pointerdown', point, true);
+    return () => { document.removeEventListener('keydown', key, true); document.removeEventListener('pointerdown', point, true); };
+  }, []);
+  useEffect(() => {
+    const old = was.current;
+    was.current = place.entry;
+    if (!keys.current || old === place.entry || away) return;
+    if (place.entry) panel.current?.querySelector<HTMLElement>('.x')?.focus({ preventScroll: true });
+    else if (old && place.topic) tags.current.get(`entry:${old}`)?.focus({ preventScroll: true });
+  }, [place.entry, place.topic, away]);
+
   const tag = (id: string) => ({
     ref: (el: HTMLElement | null) => { if (el) tags.current.set(id, el); else tags.current.delete(id); },
     ...light(id),
@@ -107,6 +127,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
   const light = (id: string) => ({
     onPointerEnter: () => setLit(id), onPointerLeave: () => setLit(''), onFocus: () => setLit(id), onBlur: () => setLit(''),
   });
+  const reach = (t: { name: SectionName; listed?: boolean }) => t.name === place.topic && !t.listed && !place.entry;
   const mouse = matchMedia('(hover: hover)').matches;
 
   return (
@@ -117,9 +138,10 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
           <button key={t.name} type="button" className="sky-tag big" {...tag(`topic:${t.name}`)}
             tabIndex={-1} aria-hidden="true" onClick={() => go(t.name)}>{t.name}</button>
         ))}
+        {/* Reachable by keyboard only while they do something and nothing covers them. */}
         {topics.map((t) => t.entries.map((e) => (
           <button key={e.key} type="button" className="sky-tag" {...tag(`entry:${e.key}`)}
-            tabIndex={t.name === place.topic ? 0 : -1} aria-hidden={t.name !== place.topic} onClick={() => open(e.key)}>{e.title}</button>
+            tabIndex={reach(t) ? 0 : -1} aria-hidden={!reach(t)} onClick={() => open(e.key)}>{e.title}</button>
         )))}
         <button type="button" className="sky-tag core" tabIndex={-1} aria-hidden="true" {...tag('about')} onClick={() => { void navigate('/about'); }}>About me</button>
       </div>

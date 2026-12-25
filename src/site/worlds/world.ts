@@ -28,6 +28,8 @@ export interface WorldOptions {
   start: Place;
   /** The page you are coming from, if the galaxy starts after one. */
   from: Away | null;
+  /** Where the camera was, if this replaces a galaxy already on screen: carry on from there. */
+  resume: Record<string, number> | null;
   /** The DOM name tag for `topic:<name>`, `entry:<key>` or `about`. The world moves it (see placeTags). */
   tag: (id: string) => HTMLElement | null;
   /** Part of the window hidden by the open detail panel, in px. Keep the open constellation clear of it. */
@@ -39,6 +41,8 @@ export interface WorldOptions {
   onBack: () => void;
   /** First drag, zoom or tap: the hint can go. */
   onTouch: () => void;
+  /** The graphics went away and didn't come back. */
+  onFail: () => void;
 }
 
 export interface World {
@@ -46,6 +50,8 @@ export interface World {
   go: (to: Place) => void;
   /** Light up a tag's object from outside (keyboard focus, section bar hover); '' for none. */
   hover: (id: string) => void;
+  /** The camera as it is now, for WorldOptions.resume; null if nothing was drawn yet. */
+  view: () => Record<string, number> | null;
   destroy: () => void;
 }
 
@@ -76,7 +82,7 @@ export interface Tag {
 /** Moves the name tags. Tags left out are hidden; ones that would overlap or leave the window are too. */
 export const createTags = (ids: string[], find: (id: string) => HTMLElement | null) => {
   const size = new Map<string, [number, number]>();
-  return (tags: Tag[], hot: string, w: number, h: number) => {
+  const place = (tags: Tag[], hot: string, w: number, h: number) => {
     const kept: number[][] = [], shown = new Set<string>();
     for (const g of [...tags].sort((a, b) => a.rank - b.rank)) {
       const el = find(g.id);
@@ -103,6 +109,8 @@ export const createTags = (ids: string[], find: (id: string) => HTMLElement | nu
       el.classList.toggle('hot', id === hot);
     }
   };
+  /** Sizes are remembered; forget them when the window or the font changes. */
+  return Object.assign(place, { forget: () => size.clear() });
 };
 
 /** A soft round glow to stamp with drawImage. `core` gives it a bright middle, for stars. */
