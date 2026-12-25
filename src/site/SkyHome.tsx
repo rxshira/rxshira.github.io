@@ -37,6 +37,14 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
   const topic = away ? undefined : topics.find((t) => (cur ? t.entries.includes(cur) : t.name.toLowerCase() === at));
   const place: Place = { topic: topic?.name ?? null, entry: cur?.key ?? null, away };
 
+  // The star chart stays a moment after you leave it, to fade out.
+  const charted = !!topic?.chart, [fading, setFading] = useState(false);
+  useEffect(() => {
+    if (charted) { setFading(true); return; }
+    const t = setTimeout(() => setFading(false), 420);
+    return () => clearTimeout(t);
+  }, [charted]);
+
   const cv = useRef<HTMLCanvasElement>(null);
   const panel = useRef<HTMLElement>(null);
   const tags = useRef(new Map<string, HTMLElement>());
@@ -157,7 +165,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
           <EntryDetail cur={cur} tags newTab />
         </article>
       )}
-      {topic?.chart && <StarChart courses={courses} onClose={back} />}
+      {(topic?.chart || fading) && <StarChart courses={courses} leaving={!topic?.chart} onClose={back} />}
       {topic?.listed && !topic.chart && (
         <article ref={panel} key={topic.name} className="sky-panel listed arrive" aria-label={topic.name}>
           <div className="sky-x"><CloseX onClick={back} /></div>

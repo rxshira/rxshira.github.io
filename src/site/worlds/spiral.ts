@@ -66,9 +66,9 @@ void main() {
   gl_FragColor = dust > .5 ? vec4(0., 0., 0., a * .4 * pack + e) : vec4(v.rgb * a * .55 * pack + e, 0.);
 }`;
 const STAR = `
-precision mediump float; varying vec4 v; varying float dust; uniform sampler2D s; uniform vec2 res; uniform float pack;
+precision mediump float; varying vec4 v; varying float dust; uniform sampler2D s; uniform vec2 res; uniform float pack, veil;
 // Dust hides stars as well as haze.
-void main() { float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1., .25, d) * v.a * exp(-4.8 * texture2D(s, gl_FragCoord.xy / res).a / pack); gl_FragColor = vec4(v.rgb * a, 0.); }`;
+void main() { float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1., .25, d) * v.a * exp(-4.8 * texture2D(s, gl_FragCoord.xy / res).a / pack) * veil; gl_FragColor = vec4(v.rgb * a, 0.); }`;
 const QUAD = 'attribute vec2 p; varying vec2 u; void main() { u = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }';
 const MERGE = `
 precision mediump float; varying vec2 u; uniform sampler2D s; uniform float gain, pack;
@@ -213,6 +213,7 @@ const create: CreateWorld = (cv, opt) => {
   if (!gpu) return null;
   top.setAttribute('aria-hidden', 'true');
   top.style.pointerEvents = 'none';
+  top.style.background = 'linear-gradient(rgba(8,9,13,0),rgba(8,9,13,.85)) bottom / 100% 170px no-repeat'; // under the section bar
   cv.parentNode.insertBefore(top, cv.nextSibling);
 
   /* ---- arms and their constellations */
@@ -233,6 +234,8 @@ const create: CreateWorld = (cv, opt) => {
   const placeTags = createTags(['about', ...arms.map((a) => `topic:${a.name}`), ...figs.map((g) => `entry:${g.key}`)], opt.tag);
 
   let w = 0, h = 0, q = 1, f = 1;
+  /** How sharp to draw at most: lowered if this device can't keep up. */
+  let sharp = 2;
   /** Height of a constellation's cell: names wrap onto more lines on a phone. */
   let CELL_H = 1.44;
   let place: Place = { ...opt.start };
@@ -326,6 +329,9 @@ const create: CreateWorld = (cv, opt) => {
   let hot = '', told = '', drag = false;
   let spots: { id: string; x: number; y: number; r: number }[] = [];
 
+  /** Under the star chart the galaxy is dimmed. */
+  let under = 0;
+  const veil = () => mix(1, 0.3, under);
   const paint = (t: number) => {
     if (!gpu) return;
     const lit = new Float32Array(MAX_ARMS), some = arms.some((a) => a.lit > 0.01), up = Math.max(0, ...arms.map((a) => a.lit));
@@ -344,7 +350,7 @@ const create: CreateWorld = (cv, opt) => {
       gl.uniform1f(prog.u('thin'), mix(1, 0.6, inside)); // quieter behind the constellations
       gl.uniform1f(prog.u('pack'), pack);
       gl.uniform1f(prog.u('dim'), some ? 1 - 0.5 * up : 1); gl.uniform1fv(prog.u('lit[0]'), lit);
-      if (soft) gl.uniform1f(prog.u('grain'), gpu?.kind === gl.UNSIGNED_BYTE ? 1 : 0); else { gl.uniform1i(prog.u('s'), 0); gl.uniform2f(prog.u('res'), W, H); }
+      if (soft) gl.uniform1f(prog.u('grain'), gpu?.kind === gl.UNSIGNED_BYTE ? 1 : 0); else { gl.uniform1f(prog.u('veil'), veil()); gl.uniform1i(prog.u('s'), 0); gl.uniform2f(prog.u('res'), W, H); }
       gl.drawArrays(gl.POINTS, 0, buf.n);
     };
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
@@ -353,7 +359,7 @@ const create: CreateWorld = (cv, opt) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.BLEND);
     gl.useProgram(gpu.merge.p); gl.bindBuffer(gl.ARRAY_BUFFER, gpu.quad.b);
     const l = gl.getAttribLocation(gpu.merge.p, 'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
-    gl.uniform1i(gpu.merge.u('s'), 0); gl.uniform1f(gpu.merge.u('pack'), pack); gl.uniform1f(gpu.merge.u('gain'), mix(1, 1.15, inside)); gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.uniform1i(gpu.merge.u('s'), 0); gl.uniform1f(gpu.merge.u('pack'), pack); gl.uniform1f(gpu.merge.u('gain'), mix(1, 1.15, inside) * veil()); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); points(gpu.star, gpu.near, q, 0);
     if (show <= 0) return;
     const well = gpu.well;
@@ -369,18 +375,21 @@ const create: CreateWorld = (cv, opt) => {
 
   /** Where "About me" sits: on the disc beside the core, so it goes round with the arms. In front as you arrive. */
   const ABOUT: Vec = [2 * Math.sin(0.5), 0, 2 * Math.cos(0.5)];
+  let drawn = true;
   const sketch = () => {
-    c.setTransform(q, 0, 0, q, 0, 0); c.clearRect(0, 0, w, h);
-    if (shade > 0.01) { // the open panel gets quiet sky behind it
+    // Clearing a full-screen canvas is slow in some browsers: leave it alone while it is empty.
+    const busy = shade > 0.01 || arms.some((a) => !a.chart && a.near > 0.28);
+    c.setTransform(q, 0, 0, q, 0, 0);
+    if (busy || drawn) c.clearRect(0, 0, w, h);
+    drawn = busy;
+    if (shade > 0.01 && !armOf(place.topic)?.chart) { // the open panel gets quiet sky behind it
       const cover = opt.covered();
       if (cover.right) { const x = w - cover.right, g = c.createLinearGradient(x - 220, 0, x + 40, 0); g.addColorStop(0, 'rgba(8,9,13,0)'); g.addColorStop(1, `rgba(8,9,13,${0.8 * shade})`); c.fillStyle = g; c.fillRect(x - 220, 0, w, h); }
     }
-    const foot = c.createLinearGradient(0, h - 170, 0, h); foot.addColorStop(0, 'rgba(8,9,13,0)'); foot.addColorStop(1, 'rgba(8,9,13,.85)');
-    c.fillStyle = foot; c.fillRect(0, h - 170, w, 170);
     const tags: Tag[] = [], here = armOf(place.topic);
     spots = [];
     const clear = !place.topic && gone < 0.2 && cam.far > goal.far - 0.8; // out of the core, or on the way
-    const listed = !!here?.listed;
+    const listed = !!here?.listed && !here.chart;
     const edge = place.entry || listed ? w - opt.covered().right - 90 : 1e9; // nothing stray behind the panel
     c.strokeStyle = c.fillStyle = INK; c.lineCap = 'round';
     for (const a of arms) {
@@ -448,13 +457,14 @@ const create: CreateWorld = (cv, opt) => {
     }
     gone += ((away ? 1 : 0) - gone) * ease(away ? 9 : 1.7);
     mx += (nx - mx) * ease(3); my += (ny - my) * ease(3);
-    inside += ((place.topic ? 1 : 0) - inside) * ease(2.6); open += ((place.entry ? 1 : 0) - open) * ease(4); shade += ((place.entry || armOf(place.topic)?.listed ? 1 : 0) - shade) * ease(4);
+    inside += ((place.topic ? 1 : 0) - inside) * ease(2.6); open += ((place.entry ? 1 : 0) - open) * ease(4); shade += ((place.entry || (armOf(place.topic)?.listed && !armOf(place.topic)?.chart) ? 1 : 0) - shade) * ease(4);
+    under += ((armOf(place.topic)?.chart ? 1 : 0) - under) * ease(3.5);
     for (const a of arms) {
       const id = `topic:${a.name}`;
       a.lit += ((home && (hot === id || told === id) ? 1 : 0) - a.lit) * ease(7);
       a.near += ((a.name === place.topic ? 1 : 0) - a.near) * ease(2.6);
     }
-    const yaw = cam.yaw + mx * (still || away ? 0 : mix(0.07, 0.12, inside)), pitch = cam.pitch + my * (still || away ? 0 : 0.06), far = Math.exp(cam.far);
+    const yaw = cam.yaw + mx * (still || away ? 0 : (armOf(place.topic)?.chart ? 0 : mix(0.07, 0.12, inside))), pitch = cam.pitch + my * (still || away ? 0 : 0.06), far = Math.exp(cam.far);
     [R, U, F] = facing(yaw, pitch);
     if (cam.roll) { const cr = Math.cos(cam.roll), sr = Math.sin(cam.roll), X = R, Y = U; R = X.map((v, i) => v * cr + Y[i] * sr) as Vec; U = Y.map((v, i) => v * cr - X[i] * sr) as Vec; }
     eye = [cam.x - F[0] * far, cam.y - F[1] * far, cam.z - F[2] * far];
@@ -520,14 +530,11 @@ const create: CreateWorld = (cv, opt) => {
   const lost = (e: Event) => { e.preventDefault(); gpu = null; clearTimeout(giveUp); giveUp = window.setTimeout(() => { if (!gpu && !document.hidden) opt.onFail(); }, 4000); };
   const found = () => { clearTimeout(giveUp); gpu = build(); if (gpu) shape(); else opt.onFail(); };
 
-  function shape() {
-    // Hidden under another page: wait until it is needed.
-    if (begun && place.away && performance.now() / 1000 > rest) { stale = true; return; }
-    stale = false;
-    w = cv.clientWidth; h = cv.clientHeight;
-    if (!w || !h || !gl) return;
-    q = Math.min(window.devicePixelRatio || 1, 2); f = h * 1.05; CELL_H = w > 900 ? 1.44 : 1.66;
+  const buffers = () => {
+    if (!gl) return;
+    q = Math.min(window.devicePixelRatio || 1, sharp);
     for (const x of [cv, top]) { x.width = Math.round(w * q); x.height = Math.round(h * q); }
+    drawn = true;
     if (gpu) {
       gl.bindTexture(gl.TEXTURE_2D, gpu.tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, Math.max(1, Math.ceil(cv.width / (4 * q))), Math.max(1, Math.ceil(cv.height / (4 * q))), 0, gl.RGBA, gpu.kind, null);
@@ -538,6 +545,15 @@ const create: CreateWorld = (cv, opt) => {
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
+  };
+  function shape() {
+    // Hidden under another page: wait until it is needed.
+    if (begun && place.away && performance.now() / 1000 > rest) { stale = true; return; }
+    stale = false;
+    w = cv.clientWidth; h = cv.clientHeight;
+    if (!w || !h || !gl) return;
+    f = h * 1.05; CELL_H = w > 900 ? 1.44 : 1.66;
+    buffers();
     placeTags.forget();
     hang();
     const { yaw, pitch } = goal, speed = pull;
@@ -554,6 +570,7 @@ const create: CreateWorld = (cv, opt) => {
         Object.assign(cam, opt.resume);
         inside = place.topic ? 1 : 0; open = place.entry ? 1 : 0; shade = place.entry || armOf(place.topic)?.listed ? 1 : 0;
         for (const a of arms) a.near = a.name === place.topic ? 1 : 0;
+        under = armOf(place.topic)?.chart ? 1 : 0;
       } else
       if (opt.from && !still) { Object.assign(cam, viewOf({ topic: null, entry: null, away: opt.from })); cam.yaw = goal.yaw; }
       else if (place.topic) { inside = 1; for (const a of arms) a.near = a.name === place.topic ? 1 : 0; if (place.entry) open = shade = 1; }
@@ -563,9 +580,15 @@ const create: CreateWorld = (cv, opt) => {
     draw(performance.now() / 1000, 0);
   }
 
-  let raf = 0, prev = 0;
+  let raf = 0, prev = 0, slow = 0;
   const frame = (ms: number) => {
-    const t = ms / 1000; draw(t, clamp(t - prev, 0, 0.12)); prev = t;
+    const t = ms / 1000, took = t - prev;
+    // Half a second of slow frames: draw a little less sharply rather than stutter.
+    slow = took > 0.024 && took < 0.5 ? slow + took : Math.max(0, slow - took);
+    if (slow > 0.5 && q > 1) { sharp = Math.max(1, q - 0.5); slow = 0; buffers(); }
+    draw(t, clamp(took, 0, 0.12)); prev = t;
+    // The star chart covers it: once the camera is there, rest until you leave.
+    if (armOf(place.topic)?.chart && under > 0.995 && AXES.every((k) => Math.abs(cam[k] - goal[k]) < (k === 'ox' || k === 'oy' ? 0.3 : 0.002))) { raf = 0; return; }
     // On another page: stop as soon as the fade in site.css is over. Frames drawn while hidden
     // aren't paced by the screen, so they pile up and stall the way back.
     if (place.away && t > rest) { raf = 0; return; }
