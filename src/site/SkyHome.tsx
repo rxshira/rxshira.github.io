@@ -56,7 +56,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
   now.current = { go, back, open, place, topics, navigate, from: now.current.from };
 
   // The world keeps the content it was built with, so rebuild it only if the content really changes.
-  const content = useMemo(() => JSON.stringify(topics.map((t) => [t.name, t.entries.map((e) => [e.key, e.sky])])), [topics]);
+  const content = useMemo(() => JSON.stringify(topics.map((t) => [t.name, t.entries.map((e) => [e.key, e.sky, e.title])])), [topics]);
   useEffect(() => {
     let gone = false;
     const canvas = cv.current;
