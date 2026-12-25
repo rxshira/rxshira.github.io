@@ -9,7 +9,7 @@
 .galaxy{position:fixed;top:0;left:0;z-index:-1;width:100vw;height:100vh;height:100lvh;pointer-events:none}
 .site a{color:#F1F1EE;text-decoration:underline;text-decoration-color:#7B7F8D;text-underline-offset:0.2em}.site a:hover{text-decoration-color:#F1F1EE}
 .site a:focus-visible,.site button:focus-visible{outline:2px solid #F1F1EE;outline-offset:3px;border-radius:2px}
-.site .shell{height:100vh;min-height:560px;display:flex;flex-direction:column;gap:clamp(14px,3.4vh,34px);padding:clamp(16px,3.4vh,32px) clamp(20px,5vw,64px) clamp(12px,2.6vh,26px);--row:clamp(41px,6.35vh,64px);--big:clamp(20px,2.85vh,27px);--small:clamp(17px,2.2vh,20px)}
+.site .shell{height:100vh;min-height:560px;display:flex;flex-direction:column;gap:clamp(14px,3.4vh,34px);padding:clamp(12px,1.9vh,18px) clamp(20px,5vw,64px) clamp(12px,2.6vh,26px);--row:clamp(41px,6.35vh,64px);--big:clamp(20px,2.85vh,27px);--small:clamp(17px,2.2vh,20px)}
 .site .body-row{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.9fr) minmax(0,1.35fr);gap:0 clamp(28px,3.4vw,56px)}
 .site .t{transition:color .2s}.site .m{opacity:0;transform:translateY(-3px);transition:opacity .2s,transform .2s}
 .site .entry:hover .m,.site .entry:focus-visible .m,.site .entry.on .m{opacity:1;transform:none}
@@ -77,11 +77,13 @@
 .sky-tags{position:absolute;inset:0;pointer-events:none}
 .sky-tag{position:absolute;top:0;left:0;padding:5px 8px;appearance:none;border:0;background:none;font:inherit;font-size:16px;line-height:1.2;color:#C3C5CD;width:max-content;max-width:230px;text-align:center;text-wrap:balance;text-shadow:0 0 8px #08090D,0 0 3px #08090D;cursor:pointer;opacity:0;transition:opacity .3s,color .2s}
 .sky-tag.big{font-size:clamp(20px,2.7vh,26px);font-weight:600;letter-spacing:-.025em;color:#F1F1EE}.sky-tag:hover,.sky-tag.hot{color:#FFFFFF}
-.sky-head{position:absolute;z-index:2;top:0;left:0;right:0;padding:clamp(16px,3.4vh,32px) clamp(20px,5vw,64px);pointer-events:none;background:linear-gradient(rgba(8,9,13,.72),rgba(8,9,13,0))}.sky-head a,.sky-head h1{pointer-events:auto}
+/* The header is as tall as the portrait on every page, so the menu never shifts. */
+.site{--face:clamp(48px,6.6vh,60px)}.site .top{min-height:var(--face)}
+.sky-head{position:absolute;z-index:2;top:0;left:0;right:0;padding:clamp(12px,1.9vh,18px) clamp(20px,5vw,64px);pointer-events:none;background:linear-gradient(rgba(8,9,13,.72),rgba(8,9,13,0))}.sky-head a,.sky-head h1{pointer-events:auto}
 .sky-bar{position:absolute;z-index:2;left:0;right:0;bottom:0;display:flex;gap:4px;justify-content:safe center;overflow-x:auto;scrollbar-width:none;padding:10px clamp(12px,5vw,64px) max(14px,env(safe-area-inset-bottom))}
 .sky-bar button{flex:0 0 auto;min-height:44px;padding:0 14px;appearance:none;border:0;border-radius:8px;background:none;font:inherit;font-size:16px;color:#C3C5CD;cursor:pointer;transition:color .2s,text-shadow .3s}.sky-bar button:hover{color:#FFFFFF}.sky-bar button{position:relative}.sky-bar button::after{content:'';position:absolute;left:14px;right:14px;bottom:7px;height:2px;border-radius:2px;background:#FF8FBC;box-shadow:0 0 10px 1px rgba(255,77,148,.75);opacity:0;transform:scaleX(.2);transition:opacity .3s,transform .45s cubic-bezier(.3,.9,.3,1)}
 .sky-bar button[aria-pressed=true]{color:#FFFFFF;text-shadow:0 0 14px rgba(255,143,188,.95),0 0 4px rgba(255,255,255,.35)}.sky-bar button[aria-pressed=true]::after{opacity:1;transform:none}
-.sky-panel{position:absolute;z-index:3;top:clamp(110px,17vh,150px);right:clamp(20px,5vw,64px);bottom:84px;width:min(460px,38vw);display:flex;flex-direction:column}
+.sky-panel{position:absolute;z-index:3;top:clamp(96px,14vh,126px);right:clamp(20px,5vw,64px);bottom:84px;width:min(460px,38vw);display:flex;flex-direction:column}
 .sky-x{position:absolute;z-index:1;top:-6px;right:0}.sky-panel h2{padding-right:56px}
 .sky-tip{position:absolute;z-index:1;left:0;right:0;bottom:74px;margin:0;text-align:center;font-size:16px;color:#C3C5CD;text-shadow:0 0 8px #08090D;pointer-events:none}
 @media (max-width:900px){.sky-panel{top:auto;left:0;right:0;bottom:0;width:auto;height:56vh;padding:18px 20px;animation:none!important}
@@ -89,7 +91,7 @@
 .sky-panel::before{content:'';position:absolute;z-index:-1;inset:-72px 0 0;pointer-events:none;background:linear-gradient(rgba(8,9,13,0),rgba(8,9,13,.5) 90px,rgba(8,9,13,.66));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);-webkit-mask-image:linear-gradient(transparent,#000 110px);mask-image:linear-gradient(transparent,#000 110px);animation:site-arrive .45s ease-out}
 .sky-panel>*{animation:site-arrive .45s ease-out}
 .sky-panel{padding-bottom:0!important}.sky-panel .thin{padding-bottom:44px;-webkit-mask-image:linear-gradient(#000 calc(100% - 48px),transparent);mask-image:linear-gradient(#000 calc(100% - 48px),transparent)}
-.sky-panel~.sky-bar{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}.sky-x{top:8px;right:16px}.sky-tag{max-width:168px}.sky-head{padding:16px 20px}.sky-head nav{font-size:15px!important;column-gap:14px!important}.sky-bar{justify-content:flex-start}}
+.sky-panel~.sky-bar{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}.sky-x{top:8px;right:16px}.sky-tag{max-width:168px}.sky-head nav{font-size:15px!important;column-gap:14px!important}.sky-bar{justify-content:flex-start}}
 
 /* The hazy band behind the Resume page, drifting along itself (Band.tsx sets the sizes) */
 .band{position:fixed;z-index:-1;top:0;left:0;width:100vw;height:100vh;height:100lvh;overflow:hidden;pointer-events:none}
@@ -112,7 +114,7 @@ html.calm .band canvas,html.calm .page,html.calm .page *,html.calm .pg-sky,html.
 .pg-resume .all-courses{grid-column:1/-1}.pg-resume .folded{--course-cols:2}
 .sky-panel.listed{width:min(620px,48vw);--course-cols:2}.sky-panel.listed h2{margin:0 0 18px;font-size:clamp(26px,3.6vh,34px);font-weight:600;line-height:1.1;letter-spacing:-.03em}.sky-panel.listed .thin{flex:1 1 0;min-height:0;overflow-y:auto}
 .sky-tag.core{font-size:17px;font-weight:600;color:#FFFFFF}
-@media (min-width:1200px){.pg-resume .shell{height:auto;min-height:100vh}.pg-resume .sky{position:sticky!important;top:20px;align-self:start;height:calc(100vh - clamp(140px,23vh,190px));min-height:380px}}
+@media (min-width:1200px){.pg-resume .shell{height:auto;min-height:100vh}.pg-resume .sky{position:sticky!important;top:20px;align-self:start;height:calc(100vh - clamp(116px,18vh,150px));min-height:380px}}
 @media (max-width:900px){.sky-panel.listed{width:auto}}
 
 /* One column: what's behind an opened entry fades, so only sky shows through the blur. */

@@ -237,7 +237,7 @@ const create: CreateWorld = (cv, opt) => {
   let place: Place = { ...opt.start };
   const room = (covered: { right: number; bottom: number }) => {
     const head = cv.parentElement?.querySelector<HTMLElement>('.sky-head')?.offsetHeight ?? 0; // taller with a portrait
-    const over = Math.max(w > 900 ? 118 : 108, head), under = covered.bottom ? covered.bottom + 12 : w > 900 ? 92 : 150;
+    const over = Math.max(w > 900 ? 84 : 100, head), under = covered.bottom ? covered.bottom + 12 : w > 900 ? 92 : 150;
     return { x: (w - covered.right) / 2, y: (over + h - under) / 2, w: Math.max(120, w - covered.right - (w > 900 ? 90 : 24)), h: Math.max(120, h - over - under) };
   };
   /** How far back you stand to see all of an arm's constellations. */
@@ -286,7 +286,9 @@ const create: CreateWorld = (cv, opt) => {
     if (!a) {
       const tall = w < h, free = room({ right: 0, bottom: 0 }), pitch = (tall ? 56 : 33) * RAD;
       const far = Math.max((f * EDGE * (tall ? 1.4 : 1.55)) / free.w, (f * EDGE * 2 * Math.sin(pitch) * 1.08) / free.h);
-      return { x: 0, y: 0, z: 0, yaw: goal.yaw, pitch, roll: (tall ? -16 : -11) * RAD, far: Math.log(far), ox: 0, oy: free.y - h / 2 };
+      // The near half looks bigger than the far half: settle between the core and the middle of what you see.
+      const rim = EDGE * 0.85, up = Math.sin(pitch), along = rim * Math.cos(pitch), sag = (f * rim * up * (1 / (far - along) - 1 / (far + along))) / 4;
+      return { x: 0, y: 0, z: 0, yaw: goal.yaw, pitch, roll: (tall ? -16 : -11) * RAD, far: Math.log(far), ox: 0, oy: free.y - h / 2 - sag };
     }
     const free = room(g ? opt.covered() : a.covered), yaw = goal.yaw + turn(goal.yaw, a.yaw);
     const base = { yaw, pitch: LEVEL, roll: 0, ox: free.x - w / 2, oy: free.y - h / 2 };

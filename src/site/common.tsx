@@ -64,13 +64,13 @@ export const SiteHeader = ({ current }: { current: 'sky' | 'resume' | 'about' })
   const x = safeHref(settings.xcom);
   const navA: CSSProperties = { padding: '9px 0' };
   return (
-    <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: current === 'about' ? 'flex-end' : 'space-between', gap: '12px 24px' }}>
-      {current !== 'about' && <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
+    <header className="top" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: current === 'about' ? 'flex-end' : 'space-between', gap: '4px 24px' }}>
+      {current !== 'about' && <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
         <Link className="face" to="/about" aria-label="About me" style={{ flex: '0 0 auto', display: 'block', lineHeight: 0, borderRadius: '50%' }}>
-          {portrait && <img src={portrait} alt={name} width={92} height={92} style={{ width: 'clamp(68px, 11vh, 92px)', height: 'clamp(68px, 11vh, 92px)', borderRadius: '50%', objectFit: 'cover' }} />}
+          {portrait && <img src={portrait} alt={name} width={60} height={60} style={{ width: 'var(--face)', height: 'var(--face)', borderRadius: '50%', objectFit: 'cover' }} />}
         </Link>
         <div>
-          {name && <h1 style={{ margin: 0, fontSize: 'clamp(32px, 5vh, 42px)', fontWeight: 500, lineHeight: 1.05, letterSpacing: '-0.035em' }}>{name}</h1>}
+          {name && <h1 style={{ margin: 0, fontSize: 'clamp(26px, 3.9vh, 34px)', fontWeight: 500, lineHeight: 1.05, letterSpacing: '-0.035em' }}>{name}</h1>}
           {tagline && <p style={{ margin: '6px 0 0', fontSize: 16, lineHeight: 1.35, color: '#C3C5CD' }}>{tagline}</p>}
         </div>
       </div>}
