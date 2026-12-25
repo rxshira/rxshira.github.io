@@ -33,7 +33,7 @@ service cloud.firestore {
       return ['name', 'headline1', 'headline2', 'tagline', 'linkedin', 'github', 'xcom',
               'emails', 'lastUpdated', 'spotifyLink', 'musicCaption', 'primaryColor',
               'colorHistory', 'heroImage', 'aboutImage', 'aboutMarkdown', 'aboutMe', 'builtInsSaved',
-              'aboutLinks', 'degree', 'school'];
+              'aboutLinks', 'degree', 'school', 'educationSaved'];
     }
 
     // Short text settings (names, URLs, colours): strings of bounded length.

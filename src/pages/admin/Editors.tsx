@@ -78,7 +78,7 @@ export const ProjectEditor = ({ item: it, isNew, set, onSave, onClose, saving, l
         <Field name="Org line" note="Under the heading: role, organization, place.">
           <input className={input} value={it.subtitle || ''} onChange={(e) => set({ subtitle: e.target.value })} />
         </Field>
-        <Field name="Body">
+        <Field name="Body" note="Start a line with - for a bullet point.">
           <textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} />
         </Field>
         <Field name="Tags" note="Comma separated.">
@@ -124,7 +124,7 @@ export const TeachingEditor = ({ item: it, isNew, set, onSave, onClose, saving, 
         <Field name="Organization"><input className={input} value={it.organization || ''} onChange={(e) => set({ organization: e.target.value })} /></Field>
       </div>
       <Field name="Timeline" note="Shown in grey above the title, e.g. May 2026 – Aug 2026"><input className={input} value={it.timeline || ''} onChange={(e) => set({ timeline: e.target.value })} /></Field>
-      <Field name="Description"><textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} /></Field>
+      <Field name="Description" note="Start a line with - for a bullet point."><textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} /></Field>
     </Section>
     <DisplayEditor display={it.display} onChange={displaySetter(set)} preview={preview} linkMode="never" />
   </Frame>
@@ -138,7 +138,7 @@ export const VolunteeringEditor = ({ item: it, isNew, set, onSave, onClose, savi
       <Field name="Full name"><input className={input} value={it.title || ''} onChange={(e) => set({ title: e.target.value })} /></Field>
       <Field name="Org line (role / organization)"><input className={input} value={it.organization || ''} onChange={(e) => set({ organization: e.target.value })} /></Field>
       <Field name="Timeline" note="Shown in grey above the title, e.g. May 2026 – Aug 2026"><input className={input} value={it.timeline || ''} onChange={(e) => set({ timeline: e.target.value })} /></Field>
-      <Field name="Description"><textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} /></Field>
+      <Field name="Description" note="Start a line with - for a bullet point."><textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} /></Field>
       <Field name="Key impact" note="One per line.">
         <textarea className={`${textarea} min-h-[6rem]`} value={(it.achievements || []).join('\n')} onChange={(e) => set({ achievements: e.target.value.split('\n') })} />
       </Field>
@@ -155,7 +155,7 @@ export const AwardEditor = ({ item: it, isNew, set, onSave, onClose, saving, liv
     <Section title="Content" note="The date is the org line.">
       <Field name="Full name (award)"><input className={input} value={it.title || ''} onChange={(e) => set({ title: e.target.value })} /></Field>
       <Field name="Date" note="Shown in grey above the title"><input className={input} value={it.date || ''} onChange={(e) => set({ date: e.target.value })} /></Field>
-      <Field name="Description"><textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} /></Field>
+      <Field name="Description" note="Start a line with - for a bullet point."><textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} /></Field>
     </Section>
     <DisplayEditor display={it.display} onChange={displaySetter(set)} preview={preview} linkMode="never" />
   </Frame>

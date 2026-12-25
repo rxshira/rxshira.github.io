@@ -527,7 +527,8 @@ const create: CreateWorld = (cv, opt) => {
   const leave = () => { if (!drag) { hot = ''; nx = ny = 0; redraw(); } };
   const wheel = (e: WheelEvent) => { e.preventDefault(); zoom(-clamp(e.deltaY, -120, 120) * 0.0016); };
   let giveUp = 0;
-  const lost = (e: Event) => { e.preventDefault(); gpu = null; clearTimeout(giveUp); giveUp = window.setTimeout(() => { if (!gpu && !document.hidden) opt.onFail(); }, 4000); };
+  const check = () => { if (gpu || dead) return; if (document.hidden) giveUp = window.setTimeout(check, 4000); else opt.onFail(); };
+  const lost = (e: Event) => { e.preventDefault(); gpu = null; clearTimeout(giveUp); giveUp = window.setTimeout(check, 4000); };
   const found = () => { clearTimeout(giveUp); gpu = build(); if (gpu) shape(); else opt.onFail(); };
 
   const buffers = () => {
@@ -556,13 +557,14 @@ const create: CreateWorld = (cv, opt) => {
     buffers();
     placeTags.forget();
     hang();
-    const { yaw, pitch } = goal, speed = pull;
+    const { yaw, pitch } = goal, speed = pull, turned = yaw - base.yaw;
     // Mid-flight, only the destination changes; the camera keeps going.
     const flying = AXES.some((k) => k !== 'yaw' && k !== 'pitch' && Math.abs(cam[k] - goal[k]) > (k === 'ox' || k === 'oy' ? 2 : 0.02));
     if (!begun && opt.resume) goal.yaw = opt.resume.yaw;
     travel(place);
     if (begun) {
-      goal.yaw = yaw; goal.pitch = pitch;
+      // An arm lies differently in a wide window and a tall one: keep only how far you turned it.
+      goal.yaw = place.topic ? base.yaw + turned : yaw; goal.pitch = pitch;
       if (flying) pull = speed; else for (const k of AXES) if (k !== 'yaw' && k !== 'pitch') { cam[k] = goal[k]; vel[k] = 0; }
     } else {
       begun = true; Object.assign(cam, goal);
@@ -580,11 +582,12 @@ const create: CreateWorld = (cv, opt) => {
     draw(performance.now() / 1000, 0);
   }
 
-  let raf = 0, prev = 0, slow = 0;
+  let raf = 0, prev = 0, slow = 0, busy = 0;
   const frame = (ms: number) => {
     const t = ms / 1000, took = t - prev;
     // Half a second of slow frames: draw a little less sharply rather than stutter.
-    slow = took > 0.024 && took < 0.5 ? slow + took : Math.max(0, slow - took);
+    // (Not while the star chart opens or closes: that is the chart's work, not the galaxy's.)
+    slow = t < busy ? 0 : took > 0.024 && took < 0.5 ? slow + took : Math.max(0, slow - took);
     if (slow > 0.5 && q > 1) { sharp = Math.max(1, q - 0.5); slow = 0; buffers(); }
     draw(t, clamp(took, 0, 0.12)); prev = t;
     // The star chart covers it: once the camera is there, rest until you leave.
@@ -599,13 +602,13 @@ const create: CreateWorld = (cv, opt) => {
   const hands: [string, (e: never) => void, AddEventListenerOptions?][] = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up], ['pointerleave', leave], ['wheel', wheel, { passive: false }], ['webglcontextlost', lost], ['webglcontextrestored', found]];
   for (const [n, fn, o] of hands) cv.addEventListener(n, fn as EventListener, o);
   document.addEventListener('visibilitychange', wake);
-  const ro = new ResizeObserver(() => { if (!begun || cv.clientWidth !== w || cv.clientHeight !== h) shape(); });
+  const ro = new ResizeObserver(() => { if (!begun || cv.clientWidth !== w || cv.clientHeight !== h) { shape(); if (!raf && !place.away) wake(); } });
   ro.observe(cv);
   void document.fonts?.ready.then(() => { if (!dead) { placeTags.forget(); redraw(); } });
   wake();
 
   return {
-    go: (to) => { if (to.topic === place.topic && to.entry === place.entry && to.away === place.away) return; hot = ''; rest = performance.now() / 1000 + (to.away === 'about' ? 1.75 : 1.15); if (!begun) { place = { ...to }; return; } if (stale) shape(); travel(to); redraw(); if (!raf) wake(); },
+    go: (to) => { if (to.topic === place.topic && to.entry === place.entry && to.away === place.away) return; hot = ''; rest = performance.now() / 1000 + (to.away === 'about' ? 1.75 : 1.15); if (!begun) { place = { ...to }; return; } if (stale) shape(); if (armOf(place.topic)?.chart || armOf(to.topic)?.chart) busy = performance.now() / 1000 + 2.5; travel(to); redraw(); if (!raf) wake(); },
     hover: (id) => { told = id; redraw(); },
     view: () => (begun ? { ...cam } : null),
     destroy: () => {

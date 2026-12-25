@@ -68,8 +68,8 @@ interface DataContextType {
   deleteItem: (list: ListKey, id: string) => Promise<void>;
   moveItem: (from: ListKey, to: ListKey, id: string) => Promise<void>;
   setStar: (list: ListKey, id: string, featured: boolean) => Promise<void>;
-  /** Update a course matched by its OLD code (so the code itself can be edited). */
-  updateCourse: (oldCode: string, course: Course) => Promise<void>;
+  /** Change only these fields of a course matched by its OLD code (so the code itself can be edited). */
+  updateCourse: (oldCode: string, changes: Partial<Course>) => Promise<void>;
   addCourse: (course: Course) => Promise<void>;
   deleteCourse: (code: string) => Promise<void>;
   updateAward: (award: Award, original?: Award, force?: boolean) => Promise<void>;
@@ -430,10 +430,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { [k]: [item, ...list] };
     }), [mutate]);
 
-  const replaceIn = useCallback(<T,>(k: ReorderableKey, item: T, original?: T, matchKey?: string, force = false) =>
+  const replaceIn = useCallback(<T,>(k: ReorderableKey, item: T, original?: T, force = false) =>
     mutate(cur => {
       const list = cur<T[]>(k) || [];
-      const key = matchKey ?? keyOf(original ?? item);
+      const key = keyOf(original ?? item);
       const idx = list.findIndex(x => keyOf(x) === key);
       if (idx === -1) {
         throw new SaveError('missing', 'This entry no longer exists in the database (it was probably deleted in another tab or device). Use "Add" to recreate it.');
@@ -465,7 +465,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const addItem = useCallback((list: ListKey, item: Project) => addTo(list, item), [addTo]);
   const updateItem = useCallback((list: ListKey, item: Project, original?: Project, force?: boolean) =>
-    replaceIn(list, item, original, undefined, force), [replaceIn]);
+    replaceIn(list, item, original, force), [replaceIn]);
   const deleteItem = useCallback((list: ListKey, id: string) => removeFrom(list, id), [removeFrom]);
 
   const moveItem = useCallback(async (from: ListKey, to: ListKey, id: string) => {
@@ -494,19 +494,32 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { [list]: items.map(p => keyOf(p) === id ? { ...p, featured } : p) };
     }), [mutate]);
 
-  const updateCourse = useCallback((oldCode: string, c: Course) => replaceIn('courses', c, undefined, oldCode), [replaceIn]);
+  // Merged into the course as stored now, so quick edits and edits in another tab add up.
+  const updateCourse = useCallback((oldCode: string, changes: Partial<Course>) =>
+    mutate(cur => {
+      const list = cur<Course[]>('courses') || [];
+      const idx = list.findIndex(c => keyOf(c) === oldCode);
+      if (idx === -1) throw new SaveError('missing', 'This course no longer exists in the database (it was probably deleted or given a new code in another tab or device).');
+      const next = [...list];
+      next[idx] = { ...list[idx], ...changes };
+      const code = keyOf(next[idx]);
+      if (code !== oldCode && list.some((c, i) => i !== idx && keyOf(c) === code)) {
+        throw new SaveError('duplicate', `Another course already uses "${code}".`);
+      }
+      return { courses: next };
+    }), [mutate]);
   const addCourse = useCallback((c: Course) => addTo('courses', c), [addTo]);
   const deleteCourse = useCallback((code: string) => removeFrom('courses', code), [removeFrom]);
 
-  const updateAward = useCallback((a: Award, original?: Award, force?: boolean) => replaceIn('awards', a, original, undefined, force), [replaceIn]);
+  const updateAward = useCallback((a: Award, original?: Award, force?: boolean) => replaceIn('awards', a, original, force), [replaceIn]);
   const addAward = useCallback((a: Award) => addTo('awards', a), [addTo]);
   const deleteAward = useCallback((key: string) => removeFrom('awards', key), [removeFrom]);
 
-  const updateVolunteering = useCallback((v: Volunteering, original?: Volunteering, force?: boolean) => replaceIn('volunteering', v, original, undefined, force), [replaceIn]);
+  const updateVolunteering = useCallback((v: Volunteering, original?: Volunteering, force?: boolean) => replaceIn('volunteering', v, original, force), [replaceIn]);
   const addVolunteering = useCallback((v: Volunteering) => addTo('volunteering', v), [addTo]);
   const deleteVolunteering = useCallback((id: string) => removeFrom('volunteering', id), [removeFrom]);
 
-  const updateTeaching = useCallback((t: Teaching, original?: Teaching, force?: boolean) => replaceIn('teaching', t, original, undefined, force), [replaceIn]);
+  const updateTeaching = useCallback((t: Teaching, original?: Teaching, force?: boolean) => replaceIn('teaching', t, original, force), [replaceIn]);
   const addTeaching = useCallback((t: Teaching) => addTo('teaching', t), [addTo]);
   const deleteTeaching = useCallback((id: string) => removeFrom('teaching', id), [removeFrom]);
 
@@ -533,7 +546,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (!list || !list[startIndex] || !list[endIndex]) return;
     const itemKey = keyOf(list[startIndex]);
     const targetKey = keyOf(list[endIndex]);
-    await mutate(cur => ({ [type]: moveByKey(cur<unknown[]>(type) || [], itemKey, targetKey) }));
+    await mutate(cur => ({ [type]: moveByKey(cur<unknown[]>(type) || [], itemKey, targetKey, startIndex < endIndex) }));
   }, [mutate, projects, work, research, courses, awards, volunteering, teaching]);
 
   const reorderFeatured = useCallback(async (list: ListKey, startIndex: number, endIndex: number) => {
@@ -545,7 +558,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const latest = cur<Project[]>(list) || [];
       // Swap within the starred items' own slots, so unstarred items don't move.
       const slots = latest.map((p, i) => (p?.featured ? i : -1)).filter(i => i !== -1);
-      const starred = moveByKey(slots.map(i => latest[i]), itemKey, targetKey);
+      const starred = moveByKey(slots.map(i => latest[i]), itemKey, targetKey, startIndex < endIndex);
       const next = [...latest];
       slots.forEach((slot, j) => { next[slot] = starred[j]; });
       return { [list]: next };

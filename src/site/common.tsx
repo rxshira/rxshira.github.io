@@ -104,13 +104,28 @@ export const CourseGroups = ({ courses, lit }: { courses: Course[]; lit?: string
   </div>
 );
 
+/** A description as typed in the admin: a line that starts with "-", "*" or "•" is a bullet point, the rest are paragraphs. */
+const Body = ({ text }: { text: string }) => {
+  const blocks: { bullets: boolean; lines: string[] }[] = [];
+  for (const line of text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)) {
+    const point = /^[-*•–]\s+(.+)$/.exec(line), last = blocks[blocks.length - 1];
+    if (point && last?.bullets) last.lines.push(point[1]);
+    else blocks.push({ bullets: !!point, lines: [point ? point[1] : line] });
+  }
+  return (
+    <div className="body" style={{ margin: '14px 0 0', fontSize: 16, lineHeight: 1.48 }}>
+      {blocks.map((b, i) => (b.bullets ? <ul key={i}>{b.lines.map((l, j) => <li key={j}>{l}</li>)}</ul> : <p key={i}>{b.lines[0]}</p>))}
+    </div>
+  );
+};
+
 /** The opened entry: heading, org, body, facts, photos, tags, link, and (About) the Spotify player. */
 export const EntryDetail = ({ cur, tags, newTab }: { cur: Entry; tags: boolean; newTab: boolean }) => (
   <div className="thin" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', overflowWrap: 'anywhere' }}>
     {cur.date && <p style={{ margin: '0 0 8px', fontSize: 14, lineHeight: 1.3, color: '#8E919A', letterSpacing: '0.02em', fontVariantNumeric: 'tabular-nums' }}>{cur.date}</p>}
     <h2 style={{ ...S.h2big, textWrap: 'balance' } as CSSProperties}>{cur.full}</h2>
     {cur.org && <p style={{ margin: '6px 0 0', fontSize: 17, color: '#AEB0B8' }}>{cur.org}</p>}
-    {cur.body && <p className="body" style={{ margin: '14px 0 0', fontSize: 16, lineHeight: 1.48 }}>{cur.body}</p>}
+    {cur.body && <Body text={cur.body} />}
     {cur.facts.length > 0 && (
       <dl style={{ margin: '16px 0 0', display: 'flex', flexWrap: 'wrap', gap: '10px 32px' }}>
         {cur.facts.map((f, i) => (

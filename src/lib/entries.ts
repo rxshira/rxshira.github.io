@@ -259,7 +259,7 @@ const fromAward = (a: WithDisplay<Award>, suggest?: SuggestFor): Draft => withDi
 const fromVolunteering = (v: WithDisplay<Volunteering>, suggest?: SuggestFor): Draft => withDisplay({
   topic: 'Leadership', full: v.title, org: v.organization || v.role || '',
   date: formatDate(v.timeline),
-  body: [v.description, ...(v.achievements || [])].filter(Boolean).join('. '),
+  body: [v.description, ...(v.achievements || []).map((a) => a.trim() && `- ${a.trim()}`)].filter(Boolean).join('\n'),
   tags: '', url: safeHref(v.link || '') || '', featured: false, player: '', photos: [],
   source: { list: 'volunteering', id: v.id }, seed: `volunteering:${v.id}`,
   defaultMeta: v.organization || v.role || '', defaultFacts: [], defaultLink: 'Visit website',
@@ -320,6 +320,9 @@ export const termRank = (term?: string): number | null => {
   return m ? Number(m[2]) * 4 + ['winter', 'spring', 'summer', 'fall'].indexOf(m[1].toLowerCase()) : null;
 };
 
+/** A semester written one way, however it was typed: "FALL  2025" is "Fall 2025". */
+export const termName = (term: string) => term.trim().replace(/\s+/g, ' ').toLowerCase().replace(/^./, (x) => x.toUpperCase());
+
 /** Colours of stars by age, as on an H-R diagram: young ones burn hot and blue, the oldest still shining are cool and red. */
 const AGES = [[122, 160, 255], [178, 203, 255], [255, 244, 224], [255, 214, 130], [255, 160, 96], [255, 104, 84]];
 export const ageColor = (k: number) => {
@@ -339,7 +342,7 @@ export const groupCourses = (courses: Course[]): CourseGroup[] => {
   const groups = new Map<string, { rank: number; courses: Course[] }>();
   for (const c of courses) {
     const rank = byTerm ? termRank(c.term) : 0;
-    const name = byTerm ? (rank === null ? 'Other courses' : (c.term ?? '').trim().replace(/\s+/g, ' ').replace(/^./, (x) => x.toUpperCase())) : c.department?.trim() || 'Other courses';
+    const name = byTerm ? (rank === null ? 'Other courses' : termName(c.term ?? '')) : c.department?.trim() || 'Other courses';
     const g = groups.get(name) ?? { rank: rank ?? -1, courses: [] };
     g.courses.push(c);
     groups.set(name, g);

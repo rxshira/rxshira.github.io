@@ -32,20 +32,21 @@ const linesOf = (c: Course, wide: number, size: number) => {
   for (const word of c.name.split(/\s+/)) {
     word.split(/(?<=-)/).forEach((part, i) => {
       const long = pen.measureText(part).width + 0.5, gap = i ? 0 : space;
-      if (x + gap + long > wide) { lines++; x = long; } else x += gap + long;
+      if (x + gap + long > wide) { lines += 1 + Math.floor(long / wide); x = long % wide; } else x += gap + long;
     });
   }
   return lines;
 };
 
-const plan = (courses: Course[], w: number, h: number): Plan => {
+/** `top` is where the first semester starts, below the title. */
+const plan = (courses: Course[], w: number, h: number, top: number): Plan => {
   const groups = groupCourses(courses).filter((g) => g.color);
   const side = 20, sorted = groups.map((g) => ({ g, by: (k: Kind) => g.courses.filter((c) => kindOf(c) === k) }));
   const terms: Plan['terms'] = [], stars: Star[] = [];
   const put = (course: Course, term: number, kind: Kind, x: number, y: number, r: number, wide: number) => stars.push({ course, term, kind, age: groups[term].age ?? 0, x, y, r, wide });
   // Each semester in turn, its biggest stars first.
   const wide = Math.min(w, 620), x0 = (w - wide) / 2 + side, line: Plan['line'] = [];
-  let y = 312;
+  let y = top;
   sorted.forEach(({ g, by }, i) => {
     const age = g.age ?? 0, sway = (k: number) => x0 + 26 + 16 * Math.sin(k / 105);
     terms.push({ name: g.name, color: g.color ?? '', age, x: x0, y, wide: wide - 2 * side });
@@ -57,7 +58,7 @@ const plan = (courses: Course[], w: number, h: number): Plan => {
     }
     y += 26;
   });
-  for (let k = 0; k <= 12; k++) line.push([x0 + 26 + 16 * Math.sin(mix(276, y, k / 12) / 105), mix(276, y, k / 12), k / 12]);
+  for (let k = 0; k <= 12; k++) line.push([x0 + 26 + 16 * Math.sin(mix(top - 36, y, k / 12) / 105), mix(top - 36, y, k / 12), k / 12]);
   return { stars, terms, w, h: Math.max(h, y + (w > 900 ? 90 : 40)), line, x: x0 };
 };
 
@@ -73,6 +74,8 @@ const curve = (p: Plan) => {
     return [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
   };
 };
+/** How long the river is: how much there is to fill. */
+const lengthOf = (p: Plan) => p.line[p.line.length - 1][1] - p.line[0][1];
 const hues = Array.from({ length: 24 }, (_, i) => ageColor(i / 23)), hue = (k: number) => hues[Math.round(clamp(k) * 23)];
 const bellOf = (r: () => number) => () => (r() + r() + r() + r() - 2) * 0.86;
 
@@ -87,7 +90,7 @@ const glow = (p: Plan) => {
   b.setTransform(0.25, 0, 0, 0.25, 0, 0); b.globalCompositeOperation = 'lighter';
   const thick = 40;
   b.globalAlpha = 0.02;
-  for (let i = 0; i < 480; i++) {
+  for (let i = 0, all = Math.min(480, lengthOf(p) / 2.5); i < all; i++) {
     const [x, y, k] = even(r()), R = thick * (0.8 + 1.7 * r());
     b.drawImage(halo(hue(k)), x + bell() * thick - R, y + bell() * thick * 0.8 - R, 2 * R, 2 * R);
   }
@@ -149,12 +152,19 @@ const fly = (cv: HTMLCanvasElement) => {
     for (const [name, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, name, v);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
   };
+  /** Sharp enough, without filling too many pixels, fewest while the stars fly, or going past what the card can do. */
+  const fit = () => {
+    if (!p) return;
+    const q = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt((settled ? 6e6 : 2.5e6) / (p.w * p.h)), (gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096) / Math.max(p.w, p.h));
+    const W = Math.round(p.w * q), H = Math.round(p.h * q);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  };
   const paint = (ms: number) => {
     if (!prog || !sheet || !p || gl.isContextLost()) return;
     const t = ms / 1000;
     if (began < 0) began = t;
     const age = settled ? 99 : t - began, u = (name: string) => (prog ? gl.getUniformLocation(prog, name) : null);
-    if (age > 2.3) settled = true;
+    if (age > 2.3 && !settled) { settled = true; fit(); }
     gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
     gl.disable(gl.BLEND); gl.useProgram(sheet); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     const at = gl.getAttribLocation(sheet, 'p');
@@ -171,22 +181,22 @@ const fly = (cv: HTMLCanvasElement) => {
     paint(ms);
     raf = settled ? 0 : requestAnimationFrame(frame); // then CSS has the courses twinkle: scrolling stays light
   };
-  const run = () => { cancelAnimationFrame(raf); raf = 0; if (dead || !p) return; if (still || document.hidden) { settled = true; paint(performance.now()); } else raf = requestAnimationFrame(frame); };
+  const run = () => { cancelAnimationFrame(raf); raf = 0; if (dead || !p) return; if (still || document.hidden) { settled = true; fit(); paint(performance.now()); } else raf = requestAnimationFrame(frame); };
   const show = (next: Plan, calm: boolean) => {
     p = next; still = calm;
     if (still) settled = true;
     const r = random(911), bell = bellOf(r), even = curve(p), data: number[] = [];
-    n = 1900;
+    n = p.terms.length ? Math.round(lengthOf(p) / 2.1) : 0;
     for (let i = 0; i < n; i++) {
-      const [ax, ay, ak] = even(r()), x = ax + bell() * 44, y = ay + bell() * 44, k = ak + bell() * 0.05;
+      const [ax, ay, ak] = even(r()), x = ax + bell() * 62, y = ay + bell() * 44, k = ak + bell() * 0.05;
+      // Quiet around the courses: none close to a star, or behind a name or a heading.
+      if (p.stars.some((s) => Math.hypot(s.x - x, s.y - y) < s.r * 1.5 + 13 || (x > s.x && Math.abs(s.y - y) < 24)) || p.terms.some((t) => x > t.x - 12 && y > t.y - 8 && y < t.y + 38) || y < p.terms[0].y - 24) continue;
       const turn = r() * 6.283, far = (0.15 + 0.75 * r()) * Math.max(p.w, Math.min(p.h, 900)), rgb = paler(hue(k), 0.25 * r()).split(',').map((v) => Number(v) / 255);
-      data.push(p.w / 2 + far * Math.cos(turn), Math.min(p.h, 800) / 2 + far * 0.55 * Math.sin(turn), x, y, ...rgb, 0.25 + 0.65 * r(), 0.45 + 1.25 * r() ** 5, 0.7 * r(), 1.1 + r(), r());
+      data.push(p.w / 2 + far * Math.cos(turn), Math.min(p.h, 800) / 2 + far * 0.55 * Math.sin(turn), x, y, ...rgb, 0.2 + 0.5 * r(), 0.45 + 0.85 * r() ** 5, 0.7 * r(), 1.1 + r(), r());
     }
     p.stars.forEach((s, i) => data.push(s.x, s.y, s.x, s.y, ...hue(s.age).split(',').map((v) => Number(v) / 255), 0.62, s.r * (s.kind === 'main' ? 4.4 : 3.2), 0.7 + s.term * 0.12, 0, -0.1 - ((i * 7) % 11) / 12));
     n = data.length / WIDE;
-    // Sharp enough, without ever filling more than about six million pixels.
-    const q = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(6e6 / (p.w * p.h)));
-    cv.width = Math.round(p.w * q); cv.height = Math.round(p.h * q);
+    fit();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
     gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, glow(p));
     if (settled) paint(performance.now()); // never an empty frame while resizing
@@ -219,25 +229,41 @@ const joins = (stars: Star[]) => {
 const StarChart = ({ courses, leaving, onClose }: { courses: Course[]; leaving: boolean; onClose: () => void }) => {
   const box = useRef<HTMLElement>(null), dust = useRef<HTMLCanvasElement>(null);
   const sky = useRef<ReturnType<typeof fly>>(null), off = useRef(0);
-  const [size, setSize] = useState<[number, number] | null>(null), [font, setFont] = useState(false), [on, setOn] = useState(-1);
+  const [size, setSize] = useState<[number, number, number] | null>(null), [below, setBelow] = useState(180), [font, setFont] = useState(false), [on, setOn] = useState(-1);
   const calm = useCalm();
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     let wait = 0;
-    const fit = () => setSize((was) => (was && was[0] === el.clientWidth && was[1] === el.clientHeight ? was : [el.clientWidth, el.clientHeight]));
+    // The header wraps on small screens, so everything here starts below however tall it is.
+    const head = el.parentElement?.querySelector<HTMLElement>('.sky-head');
+    const fit = () => {
+      const to: [number, number, number] = [el.clientWidth, el.clientHeight, Math.max(94, head?.offsetHeight ?? 0)];
+      setSize((was) => (was?.every((v, i) => v === to[i]) ? was : to));
+    };
     fit();
     // While a window is being dragged to a new size, lay it out again only when it pauses.
     const ro = new ResizeObserver(() => { clearTimeout(wait); wait = window.setTimeout(fit, 90); });
-    ro.observe(el);
+    ro.observe(el); if (head) ro.observe(head);
     return () => { clearTimeout(wait); ro.disconnect(); };
   }, []);
   // The database hands over a new list even when nothing in it changed: only real changes count.
   // Names are measured, so lay them out again once their font is there.
   useEffect(() => { let here = true; void document.fonts?.ready.then(() => { if (here) setFont(true); }); return () => { here = false; }; }, []);
   const key = JSON.stringify(courses);
-  const p = useMemo(() => (size && size[0] && size[1] ? plan(JSON.parse(key) as Course[], ...size) : null), [key, size, font]); // eslint-disable-line react-hooks/exhaustive-deps -- font: see above
+  const p = useMemo(() => (size && size[0] && size[1] ? plan(JSON.parse(key) as Course[], size[0], size[1], size[2] + 30 + below) : null), [key, size, font, below]); // eslint-disable-line react-hooks/exhaustive-deps -- font: see above
+  const title = useRef<HTMLElement>(null);
   const ready = !!p;
+  // The title can grow after it first shows: its font arrives, or the degree does.
+  useLayoutEffect(() => {
+    const el = title.current;
+    if (!el) return;
+    const measure = () => setBelow(el.offsetHeight + 34);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ready]);
   useLayoutEffect(() => {
     if (!ready || !dust.current) return;
     const f = fly(dust.current);
@@ -251,13 +277,13 @@ const StarChart = ({ courses, leaving, onClose }: { courses: Course[]; leaving: 
 
   const rest = groupCourses(courses).filter((g) => !g.color);
   return (
-    <article ref={box} className={`star-chart${leaving ? ' bye' : ''}`} aria-label="Education" {...(leaving ? { inert: '' } : {})}
+    <article ref={box} className={`star-chart${leaving ? ' bye' : ''}`} aria-label="Education" style={{ '--head': `${size?.[2] ?? 94}px` } as CSSProperties} {...(leaving ? { inert: '' } : {})}
       onClick={(e) => { if (!(e.target as HTMLElement).closest('li,button,h3,header') && !window.getSelection()?.toString()) onClose(); }}>
       <div className="sky-x"><CloseX onClick={onClose} /></div>
       {p && (
         <div className="chart" style={{ height: p.h }}>
           <canvas ref={dust} aria-hidden="true" />
-          <header className="chart-title" style={{ left: p.x }}>
+          <header ref={title} className="chart-title" style={{ left: p.x }}>
             <h2>Education</h2>
             <Degree />
             <p>Every star is a class. New semesters burn hot and blue, old ones cool to red. Humanities are giants, grad courses supergiants.</p>
@@ -272,16 +298,16 @@ const StarChart = ({ courses, leaving, onClose }: { courses: Course[]; leaving: 
                 <ul>
                   {own.map((s, j) => (
                     <li key={`${j}:${s.course.code}`} className={s.kind} style={{ left: s.x - s.r, top: s.y, paddingLeft: 2 * s.r + 9, width: s.wide }}>
-                      <span>{s.course.code}</span> {s.course.name}
+                      <span>{s.course.code}</span> {s.course.name}{s.course.graduate && <span className="sr-only"> (grad course)</span>}
                     </li>
                   ))}
                 </ul>
               </section>
             );
           })}
-          {rest.length > 0 && <p className="chart-rest" style={{ left: p.x }}>Also: {rest.flatMap((g) => g.courses).map((c) => `${c.code} ${c.name}`).join(', ')}</p>}
         </div>
       )}
+      {p && rest.length > 0 && <p className="chart-rest" style={{ marginLeft: p.x, maxWidth: Math.min(p.w, 620) - 40 }}>Also: {rest.flatMap((g) => g.courses).map((c) => `${c.code} ${c.name}`).join(', ')}</p>}
     </article>
   );
 };

@@ -119,7 +119,9 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
   }, []);
 
   // Opening an entry moves the keyboard to its panel; closing it goes back to the entry's name.
-  const keys = useRef(false), was = useRef(place.entry);
+  // A listed section is a panel too, opened from the bar below.
+  const shown = place.entry ?? (topic?.listed ? topic.name : null);
+  const keys = useRef(false), was = useRef(shown);
   useEffect(() => {
     const key = () => { keys.current = true; }, point = () => { keys.current = false; };
     document.addEventListener('keydown', key, true); document.addEventListener('pointerdown', point, true);
@@ -127,11 +129,12 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
   }, []);
   useEffect(() => {
     const old = was.current;
-    was.current = place.entry;
-    if (!keys.current || old === place.entry || away) return;
-    if (place.entry) panel.current?.querySelector<HTMLElement>('.x')?.focus({ preventScroll: true });
-    else if (old && place.topic) tags.current.get(`entry:${old}`)?.focus({ preventScroll: true });
-  }, [place.entry, place.topic, away]);
+    was.current = shown;
+    if (!keys.current || old === shown || away) return;
+    if (shown) document.querySelector<HTMLElement>('.star-chart:not(.bye) .x,.sky-panel .x')?.focus({ preventScroll: true });
+    else if (old && !place.topic) [...bar.current?.querySelectorAll('button') ?? []].find((b) => b.textContent === old)?.focus({ preventScroll: true });
+    else if (old) tags.current.get(`entry:${old}`)?.focus({ preventScroll: true });
+  }, [shown, place.topic, away]);
 
   const tag = (id: string) => ({
     ref: (el: HTMLElement | null) => { if (el) tags.current.set(id, el); else tags.current.delete(id); },

@@ -22,6 +22,8 @@ export interface SiteSettings {
   /** Education: the degree, e.g. "B.S. in Computer Science", and where. */
   degree?: string;
   school?: string;
+  /** Set once the admin has saved the degree and semesters from the transcript. */
+  educationSaved?: boolean;
   /** Set once the admin has saved the formerly built-in content to the database. */
   builtInsSaved?: boolean;
 }

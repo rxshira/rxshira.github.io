@@ -8,6 +8,7 @@ import {
   buildTopics, projectPhotos, aboutTextOf,
   type ContentLists, type DisplaySuggestion, type EntryDisplay, type Photo, type SuggestFor,
 } from '../../lib/entries';
+import { sameContent } from '../../lib/siteContent';
 import type { Project } from '../../data/projects';
 import type { SiteSettings } from '../../data/settings';
 import type { Course } from '../../data/courses';
@@ -68,24 +69,30 @@ const NEW_COURSES: Course[] = [
   { code: '80-150', name: 'Nature of Reason', department: 'Philosophy', humanities: true },
 ].map((c) => ({ ...c, term: 'Fall 2026' })).concat([
   { code: '18-213', name: 'Introduction to Computer Systems', department: 'Computer Science', term: 'Summer 2025' },
-  { code: '15-051', name: 'Discrete Math Primer', department: 'Computer Science', term: 'Summer 2024' },
   { code: '76-270', name: 'Writing for the Professions', department: 'English', humanities: true, term: 'Spring 2026' },
   { code: '82-293', name: 'Russian Cinema: From the Bolshevik Revolution to Putin\'s Russia', department: 'Russian Studies', humanities: true, term: 'Fall 2025' },
   { code: '76-106', name: 'Writing about Literature, Art and Culture', department: 'English', humanities: true, term: 'Spring 2025' },
   { code: '76-107', name: 'Writing about Data', department: 'English', humanities: true, term: 'Spring 2025' },
 ]);
 
-export interface EducationPlan { updates: { original: Course; item: Course }[]; adds: Course[]; settings: Partial<SiteSettings>; count: number }
+export interface EducationPlan { updates: { code: string; changes: Partial<Course> }[]; adds: Course[]; settings: Partial<SiteSettings>; count: number }
 
-/** Semesters, the courses not stored yet, and the degree. The degree is saved last, so an interrupted run is offered again. */
+/** Semesters, the courses not stored yet, and the degree. The marker is saved last, with the degree, so an interrupted run is offered again. */
 export const planEducation = (courses: Course[], settings: SiteSettings): EducationPlan => {
-  if (settings.degree !== undefined) return { updates: [], adds: [], settings: {}, count: 0 };
-  const updates = courses.flatMap((original) => {
-    const term = Object.keys(TERMS).find((t) => TERMS[t].includes(original.code)) ?? NEW_COURSES.find((c) => c.code === original.code)?.term;
-    return term && !original.term?.trim() ? [{ original, item: { ...original, term } }] : [];
+  if (settings.educationSaved) return { updates: [], adds: [], settings: {}, count: 0 };
+  const updates = courses.flatMap((c) => {
+    const code = c.code.trim(), known = NEW_COURSES.find((n) => n.code === code);
+    const term = Object.keys(TERMS).find((t) => TERMS[t].includes(code)) ?? known?.term;
+    const changes: Partial<Course> = {
+      ...(term && !c.term?.trim() ? { term } : {}),
+      ...(known?.humanities && c.humanities === undefined ? { humanities: true } : {}),
+    };
+    return Object.keys(changes).length ? [{ code: c.code, changes }] : [];
   });
-  const adds = NEW_COURSES.filter((n) => !courses.some((c) => c.code === n.code));
-  return { updates, adds, settings: DEGREE, count: updates.length + adds.length + 1 };
+  const adds = NEW_COURSES.filter((n) => !courses.some((c) => c.code.trim() === n.code));
+  // Filled only when missing: whatever was typed by hand stays.
+  const missing = Object.fromEntries(Object.entries(DEGREE).filter(([k]) => settings[k as keyof typeof DEGREE] === undefined));
+  return { updates, adds, settings: { ...missing, educationSaved: true }, count: updates.length + adds.length + 1 };
 };
 
 export interface ItemChange<T = unknown> { list: ListName; original: T; item: T; label: string }
@@ -97,8 +104,6 @@ export interface BuiltInPlan {
   /** How many writes the plan makes. */
   count: number;
 }
-
-const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** What to write. Values already stored are never overwritten, only missing ones filled. */
 export const planBuiltIns = (lists: ContentLists, settings: SiteSettings): BuiltInPlan => {
@@ -125,7 +130,7 @@ export const planBuiltIns = (lists: ContentLists, settings: SiteSettings): Built
           item.photos = projectPhotos(original).map((p) => LEGACY_IMAGES[p.url.replace(/^\/?images\//, '')] ?? p);
         }
       }
-      if (!sameJson(item, original)) updates.push({ list, original, item, label: original.title });
+      if (!sameContent(item, original)) updates.push({ list, original, item, label: original.title });
     }
   }
 

@@ -87,16 +87,18 @@ const Admin = () => {
         });
       }
       for (const a of adds) await step(a.label, () => addItem(a.list as ListKey, a.item));
-      const toFile = async (dataUrl: string, name: string) => {
-        const blob = await (await fetch(dataUrl)).blob();
-        return new File([blob], name, { type: blob.type });
+      const toFile = (dataUrl: string, name: string) => {
+        // Decoded by hand: the site's security policy doesn't let fetch() read data: URLs.
+        const [head, body] = dataUrl.split(/,(.*)/s);
+        const raw = /;base64$/i.test(head) ? atob(body) : decodeURIComponent(body);
+        return new File([Uint8Array.from(raw, (c) => c.charCodeAt(0))], name, { type: /^data:([^;,]+)/.exec(head)?.[1] ?? '' });
       };
       const { uploadSitePhoto } = await import('../lib/sitePhotos');
       for (const k of ['heroImage', 'aboutImage'] as const) {
         const v = settings[k];
         if (v?.startsWith('data:')) {
           await step(k === 'heroImage' ? 'portrait photo' : 'About photo', async () => {
-            changes[k] = (await uploadSitePhoto(await toFile(v, k), 'settings')).url;
+            changes[k] = (await uploadSitePhoto(toFile(v, k), 'settings')).url;
           });
         }
       }
@@ -117,7 +119,7 @@ const Admin = () => {
     let done = 0;
     const step = async (label: string, fn: () => Promise<void>) => { setBuiltInsProgress(`Saving ${++done} of ${count}: ${label}…`); await fn(); };
     try {
-      for (const u of updates) await step(u.item.code, () => updateCourse(u.original.code, u.item));
+      for (const u of updates) await step(u.code, () => updateCourse(u.code, u.changes));
       for (const c of [...adds].reverse()) await step(c.code, () => addCourse(c)); // each goes to the top
       await step('degree', () => updateSettings(education.settings, settings));
       showNotice({ kind: 'saved', text: 'Saved. Your degree and semesters are on the site.' });
@@ -496,7 +498,7 @@ const Admin = () => {
             <Banner tone="info" actions={
               <button type="button" className={btnPrimary} disabled={!!builtInsProgress || saving} onClick={() => { void saveEducation(); }}>Save education</button>}>
               <b className="text-ink font-medium">One-time step: add your degree and semesters.</b>{' '}
-              Saves "{education.settings.degree}", sets the semester of {education.updates.length} courses
+              {education.settings.degree ? `Saves "${education.settings.degree}" and fills in` : 'Fills in'} the semester of {education.updates.length} courses
               {education.adds.length ? `, and adds ${education.adds.map((c) => c.code).join(', ')}` : ''}. You can change any of it under Education.
               {builtInsProgress && <span className="block mt-1 text-soft">{builtInsProgress}</span>}
             </Banner>
@@ -636,12 +638,13 @@ const Admin = () => {
 
             {activeTab === 'courses' && (
               <CoursesPanel courses={courses} settings={settings} onMove={reorder('courses')}
-                onSettings={(changes) => { void run('education', () => updateSettings(changes, settings)); }}
+                onSettings={(changes) => run('education', () => updateSettings(changes, settings))}
                 onAdd={(c: Course) => {
                   if (!c.code || !c.name) { showNotice({ kind: 'error', text: 'A course needs a code and a name.' }); return Promise.resolve(false); }
                   return run(`course ${c.code}`, () => addCourse(c));
                 }}
-                onUpdate={(oldCode, c) => { void run(`course ${c.code}`, () => updateCourse(oldCode, c)); }}
+                onUpdate={(oldCode, changes) => run(`course ${changes.code ?? oldCode}`, () => updateCourse(oldCode, changes))}
+                onProblem={(text) => showNotice({ kind: 'error', text })}
                 onDelete={(c) => { if (window.confirm(`Delete ${c.code} ${c.name}?`)) void run(`deletion of ${c.code}`, () => deleteCourse(c.code)); }} />
             )}
           </div>

@@ -34,10 +34,12 @@ export const keyOf = (x: unknown): string => {
 };
 
 /** Move the item identified by `itemKey` so it lands where `targetKey` currently is. */
-export const moveByKey = <T,>(list: T[], itemKey: string, targetKey: string): T[] => {
+export const moveByKey = <T,>(list: T[], itemKey: string, targetKey: string, down?: boolean): T[] => {
   const from = list.findIndex(x => keyOf(x) === itemKey);
   const to = list.findIndex(x => keyOf(x) === targetKey);
   if (from === -1 || to === -1 || from === to) return list;
+  // Already past it: a second quick press, made before the first one showed.
+  if (down !== undefined && down !== from < to) return list;
   const next = [...list];
   const [item] = next.splice(from, 1);
   next.splice(to, 0, item);
@@ -127,7 +129,7 @@ export const toSaveError = (e: unknown): SaveError => {
   const msg = err?.message || String(e);
   if (code === 'permission-denied' || code === 'unauthenticated') {
     return new SaveError('auth',
-      "The database refused this save. Your sign-in may have expired, or this account isn't the site admin. Sign in again, then retry. Your edits are still here.");
+      "The database refused this save. Your sign-in may have expired, this account isn't the site admin, or the database rules are older than this version of the site. Sign in again, then retry; if that doesn't help, deploy the rules. Your edits are still here.");
   }
   if (code === 'unavailable' || code === 'deadline-exceeded') {
     return new SaveError('network', "Couldn't reach the database. Check your connection and retry.");

@@ -70,6 +70,9 @@
 
 /* last, so it beats the pages' own 1199px/1080px nav rule (as in the design) */
 @media (max-width:480px){.site .shell nav{font-size:15px!important;column-gap:12px!important}}
+/* The sky needs the room more than the tagline does. */
+@media (max-width:640px){.sky-head header p{display:none}}
+@media (max-width:350px){.site header nav{font-size:14px!important;column-gap:9px!important}}
 
 /* ---------------------------------------------------------------- Sky (the homepage) */
 .pg-sky{position:fixed;inset:0;overflow:hidden;background:#08090D;color:#F1F1EE;font-family:'Schibsted Grotesk',sans-serif;font-size:17px;line-height:1.4}
@@ -102,7 +105,7 @@
 /* "Remove animations" */
 .site .motion{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0;appearance:none;border:0;background:none;font:inherit;font-size:15px;color:#AEB0B8;cursor:pointer;pointer-events:auto;transition:color .2s}.site .motion:hover{color:#FFFFFF}
 .site .motion .star{width:15px;height:15px}.site .motion:hover .star{transform:rotate(90deg)}
-@media (max-width:900px){.site header{position:relative}.site header nav{order:2;margin-left:0!important}.site header>div:first-child{max-width:calc(100% - 116px)}.site .motion{font-size:13px;line-height:1.25}.site header>div~.motion{position:absolute;top:0;right:0;width:104px;min-height:48px;text-align:left}.site .motion .star{flex:0 0 auto}}
+@media (max-width:900px){.site header{position:relative}.site header nav{order:2;margin-left:0!important}.site header>div~nav{flex:1 0 100%}.site header>div:first-child{max-width:calc(100% - 116px)}.site .motion{font-size:13px;line-height:1.25}.site header>div~.motion{position:absolute;top:0;right:0;width:104px;min-height:48px;text-align:left}.site .motion .star{flex:0 0 auto}}
 html.calm .band canvas,html.calm .page,html.calm .page *,html.calm .pg-sky,html.calm .pg-sky *,html.calm .pg-sky *::before,html.calm .pg-sky *::after{animation:none!important;transition:none!important}
 
 /* Education in the sky: a star chart (StarChart.tsx places everything) */
@@ -113,13 +116,15 @@ html.calm .band canvas,html.calm .page,html.calm .page *,html.calm .pg-sky,html.
 .sun::before,.sun::after{content:'';position:absolute;inset:0}.sun::before{background:linear-gradient(90deg,transparent,rgba(var(--pale),.5),transparent) center/100% 1.2px no-repeat,linear-gradient(transparent,rgba(var(--pale),.5),transparent) center/1.2px 100% no-repeat}.sun::before{animation:sun-beat var(--beat) ease-in-out infinite alternate}@keyframes sun-beat{from{opacity:.55}to{opacity:1}}
 .sun::after{background:radial-gradient(closest-side,rgba(var(--star),.75),rgba(var(--star),.22) 45%,transparent);opacity:0;transition:opacity .25s}.on .sun::after{opacity:1}
 .sun b{position:absolute;z-index:1;left:50%;top:50%;width:calc(var(--r)*2);height:calc(var(--r)*2);margin:calc(var(--r)*-1) 0 0 calc(var(--r)*-1);border-radius:50%;background:radial-gradient(circle at 39% 37%,rgb(var(--white)),rgb(var(--pale)) 34%,rgb(var(--star)) 66%,rgba(var(--star),.75))}
-.star-chart li{position:absolute;box-sizing:content-box;transform:translateY(-50%);list-style:none;font-size:16px;line-height:20px;letter-spacing:-.005em;color:#ECECEF;text-shadow:1px 0 #08090D,-1px 0 #08090D,0 1px #08090D,0 -1px #08090D;pointer-events:auto}
+.star-chart li{position:absolute;overflow-wrap:anywhere;box-sizing:content-box;transform:translateY(-50%);list-style:none;font-size:16px;line-height:20px;letter-spacing:-.005em;color:#ECECEF;text-shadow:1px 0 #08090D,-1px 0 #08090D,0 1px #08090D,0 -1px #08090D;pointer-events:auto}
 .star-chart li span{color:rgb(var(--pale));font-variant-numeric:tabular-nums;margin-right:3px}.star-chart li.giant,.star-chart li.super{font-size:17px;font-weight:500;color:#F1F1EE}.star-chart .on li{color:#FFFFFF}
 .star-chart ul{margin:0;padding:0}.star-chart h3{position:absolute;margin:0;padding-top:4px;font-size:21px;font-weight:600;letter-spacing:-.02em;color:rgb(var(--pale));text-shadow:1px 1px #08090D;pointer-events:auto;transition:color .2s}.star-chart .on h3{color:rgb(var(--star))}
-.chart-title{position:absolute;top:132px;width:min(500px,calc(100% - 40px));text-shadow:1px 1px #08090D}.chart-title h2{margin:0 0 6px;font-size:36px;font-weight:600;line-height:1;letter-spacing:-.035em}.chart-title .degree{margin:0 0 8px}.chart-title>p:last-child{margin:0;font-size:15px;line-height:1.4;color:#A6A9B4}
-.chart-rest{position:absolute;bottom:0;margin:0;font-size:14px;color:#8B8F9C}
-.star-chart{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#3A3D47 transparent;-webkit-mask-image:linear-gradient(transparent 106px,#000 136px);mask-image:linear-gradient(transparent 106px,#000 136px)}.star-chart .sky-x{position:sticky;top:122px;height:0;margin-right:16px;right:auto;display:flex;justify-content:flex-end}
-@media (min-width:901px){.star-chart{bottom:62px;-webkit-mask-image:linear-gradient(transparent 92px,#000 128px,#000 calc(100% - 60px),transparent);mask-image:linear-gradient(transparent 92px,#000 128px,#000 calc(100% - 60px),transparent)}.star-chart .sky-x{top:128px;margin-right:clamp(16px,4.4vw,56px)}}@media (max-width:900px){.star-chart~.sky-bar{opacity:0;visibility:hidden}}
+.chart-title{position:absolute;top:calc(var(--head) + 30px);width:min(500px,calc(100% - 40px));text-shadow:1px 1px #08090D}.chart-title h2{margin:0 0 6px;font-size:36px;font-weight:600;line-height:1;letter-spacing:-.035em}.chart-title .degree{margin:0 0 8px}.chart-title>p:last-child{margin:0;font-size:15px;line-height:1.4;color:#A6A9B4}
+.chart-rest{position:relative;margin:0;padding-bottom:84px;font-size:15px;line-height:1.45;color:#A6A9B4;overflow-wrap:anywhere}.bye .chart-rest{display:none}
+.star-chart{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#3A3D47 transparent;-webkit-mask-image:linear-gradient(transparent var(--head),#000 calc(var(--head) + 30px));mask-image:linear-gradient(transparent var(--head),#000 calc(var(--head) + 30px))}.star-chart .sky-x{position:sticky;top:calc(var(--head) + 18px);height:0;margin-right:16px;right:auto;display:flex;justify-content:flex-end}
+@media (min-width:901px){.star-chart{bottom:62px;-webkit-mask-image:linear-gradient(transparent var(--head),#000 calc(var(--head) + 34px),#000 calc(100% - 60px),transparent);mask-image:linear-gradient(transparent var(--head),#000 calc(var(--head) + 34px),#000 calc(100% - 60px),transparent)}.star-chart .sky-x{margin-right:clamp(16px,4.4vw,56px)}}@media (max-width:900px){.star-chart~.sky-bar{opacity:0;visibility:hidden}}
+
+.body p,.body ul{margin:0}.body>*+*{margin-top:10px}.body ul{padding-left:1.15em;list-style:disc}.body li+li{margin-top:6px}.body li::marker{color:#8E919A}
 
 /* Education: the degree, then every course at once by semester */
 .degree{margin:0 0 16px;font-size:16px;line-height:1.4;color:#C3C5CD}.degree b{display:block;font-size:19px;font-weight:600;letter-spacing:-.02em;color:#F1F1EE}.sky-panel .degree{margin-top:-8px}
@@ -137,7 +142,7 @@ html.calm .band canvas,html.calm .page,html.calm .page *,html.calm .pg-sky,html.
 @media (max-width:900px){.sky-panel.listed{width:auto}}
 
 /* One column: what's behind an opened entry fades, so only sky shows through the blur. */
-@media (max-width:1199px){.pg-resume .groups{transition:opacity .3s}.pg-resume .folded .groups{opacity:0}}
+@media (max-width:1199px){.pg-resume .groups{transition:opacity .3s}.pg-resume .folded .groups{opacity:0}.pg-resume .shell .top{transition:opacity .3s}.pg-resume .shell:has(.sky.open) .top{opacity:0;pointer-events:none}.pg-resume .find{min-width:0;max-width:100%}}
 @media (max-width:1080px){.pg-about .bio,.pg-about .picks{transition:opacity .3s}.pg-about .about:has(.sky.open)>:not(.sky){opacity:0}}
 
 /* ---------------------------------------------------------------- Moving between the sky and its pages (see App) */
