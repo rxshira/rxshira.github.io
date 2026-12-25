@@ -79,8 +79,10 @@ export interface Entry {
   meta: string;
   /** Full name, the detail panel heading. */
   full: string;
-  /** Subheading in the detail panel (role, org, date). */
+  /** Subheading in the detail panel (role, organization). */
   org: string;
+  /** When, as shown above the detail panel heading (formatted by formatDate); '' if none. */
+  date: string;
   body: string;
   /** Comma-separated. */
   tags: string;
@@ -143,6 +145,32 @@ const statsFacts = (p: Project): Fact[] => p.stats ? [
 
 type Draft = Omit<Entry, 'sky' | 'key'> & { sky?: string; seed: string };
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const month = (raw: string) => {
+  const w = raw.replace(/\.$/, '');
+  const i = MONTHS.indexOf(w.slice(0, 3).toLowerCase());
+  return i >= 0 && /^[a-z]+\.?$/i.test(w) && (w.length <= 4 || /^(january|february|march|april|june|july|august|september|sept|october|november|december)$/i.test(w))
+    ? MONTHS[i][0].toUpperCase() + MONTHS[i].slice(1) : null;
+};
+/** "May 2026", "Jan 2026", "Present", "2022": one end of a date range, tidied. */
+const datePoint = (s: string) => s.trim().split(/\s+/).map((w) => month(w) ?? (/^present$/i.test(w) ? 'Present' : w)).join(' ');
+
+/**
+ * A stored timeline as shown on the site, in one style: "May 2026 - August 2026" becomes
+ * "May – Aug 2026", "October 2023 to May 2024" becomes "Oct 2023 – May 2024"; several ranges are joined with " · ". Only the
+ * display changes; text it doesn't recognise is shown as written.
+ */
+export const formatDate = (raw: string | undefined): string =>
+  (raw || '').split(/\s*[,;]\s*/).filter(Boolean).map((part) => {
+    const ends = part.split(/\s+(?:-|–|—|to|until)\s+|\s*[–—]\s*|(?<=\D|^\d{4})-(?=\D|\d{4}$)/i).map(datePoint).filter(Boolean);
+    if (ends.length !== 2) return datePoint(part);
+    const b = ends[1];
+    let a = ends[0];
+    const ma = a.match(/^([A-Z][a-z]{2}) (\d{4})$/), mb = b.match(/^([A-Z][a-z]{2}) (\d{4})$/);
+    if (ma && mb && ma[2] === mb[2]) a = ma[1];
+    return `${a} – ${b}`;
+  }).join(' · ');
+
 const withDisplay = (base: Omit<Draft, 'title' | 'meta' | 'facts' | 'link'> & { defaultMeta: string; defaultFacts: Fact[]; defaultLink: string },
   display: EntryDisplay | undefined, suggest?: SuggestFor): Draft => {
   const d = suggest?.(base.full);
@@ -183,7 +211,7 @@ const toEntryPhotos = (photos: Photo[], full: string): EntryPhoto[] =>
 const fromProject = (p: WithDisplay<Project>, topic: TopicName, list: 'work' | 'research' | 'projects', suggest?: SuggestFor): Draft => {
   const url = safeHref(p.links?.website || p.links?.github || p.links?.video || '') || '';
   return withDisplay({
-    topic, full: p.title, org: p.subtitle || '', body: p.description || '',
+    topic, full: p.title, org: p.subtitle || '', date: formatDate(p.timeline), body: p.description || '',
     tags: (p.techStack || []).join(', '), url, featured: !!p.featured, player: '',
     photos: toEntryPhotos(projectPhotos(p), p.title),
     source: { list, id: p.id }, seed: `${list}:${p.id}`,
@@ -193,20 +221,21 @@ const fromProject = (p: WithDisplay<Project>, topic: TopicName, list: 'work' | '
 
 const fromTeaching = (t: WithDisplay<Teaching>, suggest?: SuggestFor): Draft => withDisplay({
   topic: 'Teaching', full: t.title, org: [t.role, t.organization].filter(Boolean).join(', '),
-  body: [t.timeline, t.description].filter(Boolean).join('. '), tags: '', url: '', featured: false, player: '', photos: [],
+  date: formatDate(t.timeline), body: t.description || '', tags: '', url: '', featured: false, player: '', photos: [],
   source: { list: 'teaching', id: t.id }, seed: `teaching:${t.id}`,
   defaultMeta: t.role || t.organization || '', defaultFacts: [], defaultLink: '',
 }, t.display, suggest);
 
 const fromAward = (a: WithDisplay<Award>, suggest?: SuggestFor): Draft => withDisplay({
-  topic: 'Honors', full: a.title, org: a.date || '', body: a.description || '', tags: '', url: '',
+  topic: 'Honors', full: a.title, org: '', date: formatDate(a.date), body: a.description || '', tags: '', url: '',
   featured: false, player: '', photos: [], source: { list: 'awards', id: a.id || a.title }, seed: `awards:${a.id || a.title}`,
   defaultMeta: a.date || '', defaultFacts: [], defaultLink: '',
 }, a.display, suggest);
 
 const fromVolunteering = (v: WithDisplay<Volunteering>, suggest?: SuggestFor): Draft => withDisplay({
   topic: 'Leadership', full: v.title, org: v.organization || v.role || '',
-  body: [v.timeline, v.description, ...(v.achievements || [])].filter(Boolean).join('. '),
+  date: formatDate(v.timeline),
+  body: [v.description, ...(v.achievements || [])].filter(Boolean).join('. '),
   tags: '', url: safeHref(v.link || '') || '', featured: false, player: '', photos: [],
   source: { list: 'volunteering', id: v.id }, seed: `volunteering:${v.id}`,
   defaultMeta: v.organization || v.role || '', defaultFacts: [], defaultLink: 'Visit website',
@@ -266,7 +295,7 @@ export const buildAboutLinks = (s: SiteSettings): Entry[] => {
   const drafts: Draft[] = links.map((l, index) => {
     const url = safeHref(l.url || '') || '';
     return {
-      topic: 'Links', title: l.label, meta: l.meta || '', full: l.label, org: l.meta || '', body: l.body || '',
+      topic: 'Links', title: l.label, meta: l.meta || '', full: l.label, org: l.meta || '', date: '', body: l.body || '',
       tags: '', facts: [], link: url ? (l.linkLabel || `Open ${l.label}`) : '', url, featured: false, player: '', photos: [],
       sky: l.sky && CONSTELLATIONS[l.sky] ? l.sky : undefined, source: { list: 'aboutLinks', index }, seed: `link:${index}:${l.label}`,
     };
@@ -274,7 +303,7 @@ export const buildAboutLinks = (s: SiteSettings): Entry[] => {
   const player = safeSpotifyEmbed(s.spotifyLink || '') || '';
   if (player) {
     drafts.push({
-      topic: 'Links', title: 'Spotify', meta: s.musicCaption || '', full: 'Spotify', org: s.musicCaption || '',
+      topic: 'Links', title: 'Spotify', meta: s.musicCaption || '', full: 'Spotify', org: s.musicCaption || '', date: '',
       body: '', tags: '', facts: [], link: '', url: '', featured: false, player, photos: [], sky: 'music',
       source: { list: 'aboutLinks', index: -1 }, seed: 'link:spotify',
     });

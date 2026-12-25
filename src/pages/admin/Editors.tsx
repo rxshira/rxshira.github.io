@@ -103,7 +103,7 @@ export const ProjectEditor = ({ item: it, isNew, set, onSave, onClose, saving, l
 
       <Section title="Other details" note="Kept with the entry, but not shown on the redesigned site.">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field name="Timeline"><input className={input} value={it.timeline || ''} onChange={(e) => set({ timeline: e.target.value })} /></Field>
+          <Field name="Timeline" note="Shown in grey above the title, e.g. May 2026 – Aug 2026"><input className={input} value={it.timeline || ''} onChange={(e) => set({ timeline: e.target.value })} /></Field>
           <Field name="My role"><input className={input} value={it.role || ''} onChange={(e) => set({ role: e.target.value })} /></Field>
           <Field name="Achievement"><input className={input} value={it.achievement || ''} onChange={(e) => set({ achievement: e.target.value })} /></Field>
           <Field name="Collaborator"><input className={input} value={it.collaborator || ''} onChange={(e) => set({ collaborator: e.target.value })} /></Field>
@@ -117,13 +117,13 @@ export const ProjectEditor = ({ item: it, isNew, set, onSave, onClose, saving, l
 
 export const TeachingEditor = ({ item: it, isNew, set, onSave, onClose, saving, live, preview }: EditorProps<Teaching>) => (
   <Frame title={isNew ? 'New Teaching entry' : 'Edit Teaching entry'} onClose={onClose} onSave={onSave} saving={saving} live={live}>
-    <Section title="Content" note='The org line is "Role, Organization"; the body starts with the timeline.'>
+    <Section title="Content" note='The org line is "Role, Organization". The timeline shows in grey above the title.'>
       <Field name="Full name (course)"><input className={input} value={it.title || ''} onChange={(e) => set({ title: e.target.value })} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field name="Role"><input className={input} value={it.role || ''} onChange={(e) => set({ role: e.target.value })} /></Field>
         <Field name="Organization"><input className={input} value={it.organization || ''} onChange={(e) => set({ organization: e.target.value })} /></Field>
       </div>
-      <Field name="Timeline"><input className={input} value={it.timeline || ''} onChange={(e) => set({ timeline: e.target.value })} /></Field>
+      <Field name="Timeline" note="Shown in grey above the title, e.g. May 2026 – Aug 2026"><input className={input} value={it.timeline || ''} onChange={(e) => set({ timeline: e.target.value })} /></Field>
       <Field name="Description"><textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} /></Field>
     </Section>
     <DisplayEditor display={it.display} onChange={displaySetter(set)} preview={preview} linkMode="never" />
@@ -134,10 +134,10 @@ export const TeachingEditor = ({ item: it, isNew, set, onSave, onClose, saving, 
 
 export const VolunteeringEditor = ({ item: it, isNew, set, onSave, onClose, saving, live, preview }: EditorProps<Volunteering>) => (
   <Frame title={isNew ? 'New Leadership entry' : 'Edit Leadership entry'} onClose={onClose} onSave={onSave} saving={saving} live={live}>
-    <Section title="Content" note="The body joins the timeline, description and key impact lines.">
+    <Section title="Content" note="The body joins the description and key impact lines. The timeline shows in grey above the title.">
       <Field name="Full name"><input className={input} value={it.title || ''} onChange={(e) => set({ title: e.target.value })} /></Field>
       <Field name="Org line (role / organization)"><input className={input} value={it.organization || ''} onChange={(e) => set({ organization: e.target.value })} /></Field>
-      <Field name="Timeline"><input className={input} value={it.timeline || ''} onChange={(e) => set({ timeline: e.target.value })} /></Field>
+      <Field name="Timeline" note="Shown in grey above the title, e.g. May 2026 – Aug 2026"><input className={input} value={it.timeline || ''} onChange={(e) => set({ timeline: e.target.value })} /></Field>
       <Field name="Description"><textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} /></Field>
       <Field name="Key impact" note="One per line.">
         <textarea className={`${textarea} min-h-[6rem]`} value={(it.achievements || []).join('\n')} onChange={(e) => set({ achievements: e.target.value.split('\n') })} />
@@ -154,7 +154,7 @@ export const AwardEditor = ({ item: it, isNew, set, onSave, onClose, saving, liv
   <Frame title={isNew ? 'New Honor' : 'Edit Honor'} onClose={onClose} onSave={onSave} saving={saving} live={live}>
     <Section title="Content" note="The date is the org line.">
       <Field name="Full name (award)"><input className={input} value={it.title || ''} onChange={(e) => set({ title: e.target.value })} /></Field>
-      <Field name="Date"><input className={input} value={it.date || ''} onChange={(e) => set({ date: e.target.value })} /></Field>
+      <Field name="Date" note="Shown in grey above the title"><input className={input} value={it.date || ''} onChange={(e) => set({ date: e.target.value })} /></Field>
       <Field name="Description"><textarea className={`${textarea} min-h-[8rem]`} value={it.description || ''} onChange={(e) => set({ description: e.target.value })} /></Field>
     </Section>
     <DisplayEditor display={it.display} onChange={displaySetter(set)} preview={preview} linkMode="never" />

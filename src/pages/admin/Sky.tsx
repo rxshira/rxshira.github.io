@@ -87,6 +87,7 @@ export const PreviewCard = ({ entry }: { entry: Entry }) => (
     </div>
     <SkyThumb name={entry.sky} className="w-full max-w-[260px] mx-auto block" scale={0.75} />
     <div className="border-t border-line pt-3">
+      {entry.date && <p className="mb-1 text-[13px] tracking-[0.02em] text-muted tabular-nums">{entry.date}</p>}
       <p className="text-[21px] font-medium leading-tight tracking-[-0.03em] text-ink">{entry.full || 'Untitled'}</p>
       {entry.org && <p className="mt-1 text-[15px] text-muted">{entry.org}</p>}
       {entry.body && <p className="mt-2 text-[14px] leading-relaxed text-ink line-clamp-4">{entry.body}</p>}

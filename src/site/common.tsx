@@ -76,6 +76,7 @@ export const SiteHeader = ({ current }: { current: 'resume' | 'about' }) => {
 /** The opened entry: heading, org, body, facts, photos, tags, link, and (About) the Spotify player. */
 export const EntryDetail = ({ cur, tags, newTab }: { cur: Entry; tags: boolean; newTab: boolean }) => (
   <div className="thin" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', overflowWrap: 'anywhere' }}>
+    {cur.date && <p style={{ margin: '0 0 8px', fontSize: 14, lineHeight: 1.3, color: '#8E919A', letterSpacing: '0.02em', fontVariantNumeric: 'tabular-nums' }}>{cur.date}</p>}
     <h2 style={{ ...S.h2big, textWrap: 'balance' } as CSSProperties}>{cur.full}</h2>
     {cur.org && <p style={{ margin: '6px 0 0', fontSize: 17, color: '#AEB0B8' }}>{cur.org}</p>}
     {cur.body && <p className="body" style={{ margin: '14px 0 0', fontSize: 16, lineHeight: 1.48 }}>{cur.body}</p>}
