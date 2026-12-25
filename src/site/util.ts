@@ -22,7 +22,7 @@ export const isPlaceholder = (e: { title: string }) => e.title.trim().startsWith
 /** Selector for an entry's button(s); keys can hold any character. */
 export const entrySel = (key: string) => `[data-entry="${CSS.escape(key)}"]`;
 
-export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export { reducedMotion } from '../lib/motion';
 
 /** True when the pointer really moved (not the page moving under a still pointer). */
 export const usePointerMoved = () => {

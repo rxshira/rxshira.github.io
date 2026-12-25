@@ -1,3 +1,4 @@
+import { reducedMotion } from '../lib/motion';
 import { CONSTELLATIONS } from '../lib/entries';
 
 /** What the sky shows: a constellation, and whether a panel covers the stage (stars shrink to a corner). */
@@ -32,7 +33,7 @@ const lookup = (name: string) => CONSTELLATIONS[name] ?? CONSTELLATIONS.star ?? 
 export const createSky = (box: HTMLElement, cv: HTMLCanvasElement, initial: SkyState, opt: SkyOptions): Sky => {
   const ctx = cv.getContext('2d');
   if (!ctx) return { go: () => undefined, destroy: () => undefined };
-  const mq = matchMedia('(prefers-reduced-motion: reduce)');
+  const mq = { get matches() { return reducedMotion(); } };
   let seed = 71;
   const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const home: number[][] = [];

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { buildCourses, buildTopics, type Entry, type SectionName } from '../lib/entries';
+import { useCalm } from '../lib/motion';
 import { CloseX, CourseGroups, EntryDetail, SiteHeader } from './common';
 import { isPlaceholder, reducedMotion } from './util';
 import type { Away, Place, World } from './worlds/world';
@@ -26,6 +27,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
     },
     [work, research, projects, teaching, awards, volunteering, courses],
   );
+  const calm = useCalm();
   const [query, setQuery] = useSearchParams();
   const navigate = useNavigate();
   const cur = away ? undefined : topics.flatMap((t) => (t.listed ? [] : t.entries)).find((e) => e.key === query.get('see'));
@@ -82,7 +84,7 @@ const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
       if (!live.current) fallback();
     }).catch(fallback);
     return () => { gone = true; live.current?.destroy(); live.current = null; };
-  }, [content]);
+  }, [content, calm]);
 
   useLayoutEffect(() => { live.current?.go({ topic: place.topic, entry: place.entry, away }); }, [place.topic, place.entry, away]);
   useEffect(() => { live.current?.hover(lit); }, [lit]);

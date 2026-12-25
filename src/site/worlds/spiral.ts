@@ -274,13 +274,14 @@ const create: CreateWorld = (cv, opt) => {
     return [R, cross(R, F), F];
   };
 
-  /** A quiet spot on the disc, off to one side of the core. */
-  const onAxis = (yaw: number) => ({ x: -Math.cos(yaw) * 7, y: 0, z: Math.sin(yaw) * 7 });
   const viewOf = (to: Place): View => {
     // Past the edge of the hole, where there is only black.
     if (to.away === 'about') return { x: 0, y: 0, z: 0, yaw: goal.yaw, pitch: 9 * RAD, roll: -16 * RAD, far: Math.log(HOLE * 0.3), ox: 0, oy: 0 };
-    // Edge on and leaning, the disc lies just where the Resume page's haze is (see Galaxy.tsx).
-    if (to.away === 'resume') return { ...onAxis(goal.yaw), yaw: goal.yaw, pitch: 5 * RAD, roll: Math.atan2(1.2 * h, 0.42 * w), far: Math.log(8.5), ox: 0.33 * w, oy: 0 };
+    // Where the Resume page's own galaxy lies (.spin in site.css), so one fades into the other.
+    if (to.away === 'resume') {
+      const wide = w > 900, R = Math.max(0.5 * w, 0.56 * h);
+      return { x: 0, y: 0, z: 0, yaw: goal.yaw, pitch: 30 * RAD, roll: -24 * RAD, far: Math.log((f * EDGE * 1.12) / R), ox: (wide ? 0.31 : 0.22) * w, oy: (wide ? 0 : -0.1) * h };
+    }
     const a = armOf(to.topic), g = a?.figs.find((x) => x.key === to.entry);
     if (!a) {
       const tall = w < h, free = room({ right: 0, bottom: 0 }), pitch = (tall ? 56 : 33) * RAD;

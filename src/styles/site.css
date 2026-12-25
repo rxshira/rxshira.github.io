@@ -91,6 +91,21 @@
 .sky-panel{padding-bottom:0!important}.sky-panel .thin{padding-bottom:44px;-webkit-mask-image:linear-gradient(#000 calc(100% - 48px),transparent);mask-image:linear-gradient(#000 calc(100% - 48px),transparent)}
 .sky-panel~.sky-bar{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}.sky-x{top:8px;right:16px}.sky-tag{max-width:168px}.sky-head{padding:16px 20px}.sky-head nav{font-size:15px!important;column-gap:14px!important}.sky-bar{justify-content:flex-start}}
 
+/* The turning galaxy behind the Resume page (Spin.tsx) */
+.spin{--r:max(50vw,56vh);position:fixed;z-index:-1;inset:0;overflow:hidden;opacity:.66;pointer-events:none;-webkit-mask-image:linear-gradient(90deg,transparent 22%,rgba(0,0,0,.42) 50%,rgba(0,0,0,.5) 60%,#000 74%);mask-image:linear-gradient(90deg,transparent 22%,rgba(0,0,0,.42) 50%,rgba(0,0,0,.5) 60%,#000 74%)}
+.spin>div{position:absolute;left:81vw;top:50vh;width:0;height:0;transform:rotate(-24deg) rotateX(60deg)}
+.spin>div>div{position:absolute;left:calc(-1*var(--r));top:calc(-1*var(--r));width:calc(2*var(--r));height:calc(2*var(--r));animation:galaxy-turn 100s linear infinite;will-change:transform}
+.spin canvas{display:block;width:100%;height:100%}
+@keyframes galaxy-turn{to{transform:rotate(-360deg)}} /* this way, the arms trail */
+@media (max-width:1199px){.spin{opacity:.38}}
+@media (max-width:900px){.spin{-webkit-mask-image:none;mask-image:none}.spin>div{left:72vw;top:40vh}}
+
+/* "Remove animations" */
+.site .motion{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0;appearance:none;border:0;background:none;font:inherit;font-size:15px;color:#AEB0B8;cursor:pointer;pointer-events:auto;transition:color .2s}.site .motion:hover{color:#FFFFFF}
+.site .motion .star{width:15px;height:15px}.site .motion:hover .star{transform:rotate(90deg)}
+@media (max-width:900px){.site header{position:relative}.site header nav{order:2;margin-left:0!important}.site header>div:first-child{max-width:calc(100% - 116px)}.site .motion{font-size:13px;line-height:1.25}.site header>div~.motion{position:absolute;top:0;right:0;width:104px;min-height:48px;text-align:left}.site .motion .star{flex:0 0 auto}}
+html.calm .page,html.calm .page *,html.calm .pg-sky,html.calm .pg-sky *,html.calm .pg-sky *::before,html.calm .pg-sky *::after{animation:none!important;transition:none!important}
+
 /* Courses, all at once by department */
 .course-groups{columns:var(--course-cols,3) 190px;column-gap:clamp(22px,2.2vw,44px)}.course-groups section{break-inside:avoid;padding-bottom:20px}
 .course-groups .big{column-span:all}.course-groups .big ul{columns:var(--course-cols,3) 190px;column-gap:clamp(22px,2.2vw,44px)}.course-groups li{break-inside:avoid}

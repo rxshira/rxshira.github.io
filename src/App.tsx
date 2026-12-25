@@ -4,7 +4,8 @@ import MeteorCursor from './components/MeteorCursor';
 import ErrorBoundary from './components/ErrorBoundary';
 import ResumePage from './site/ResumePage';
 import SkyHome from './site/SkyHome';
-import { reducedMotion } from './site/util';
+import Spin from './site/Spin';
+import { reducedMotion, useCalm } from './lib/motion';
 // About is a few KB and shares everything else with the homepage; bundling it saves a
 // round trip before its photo (the LCP element) can even be discovered.
 import AboutPage from './site/AboutPage';
@@ -20,8 +21,7 @@ const AuthLayout = lazy(() => import('./components/AuthLayout'));
 // The cursor trail only makes sense with a mouse; skip it on touch devices, and for
 // visitors who asked their system for reduced motion.
 const showCursorTrail =
-  typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
-  !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
 type Zone = 'sky' | 'resume' | 'about' | 'other';
 const zoneOf = ({ pathname: p }: Location): Zone =>
@@ -48,6 +48,7 @@ const useShown = (location: Location) => {
 const AppContent = () => {
   const location = useLocation();
   const isCarpool = location.pathname.startsWith('/carpool');
+  const calm = useCalm();
   const { shown, leaving } = useShown(location);
   const zone = zoneOf(location), page = zoneOf(shown);
   // The sky is built on the first visit to it, then kept while you are on its neighbours.
@@ -77,12 +78,13 @@ const AppContent = () => {
 
   return (
     <div className="min-h-screen bg-night text-ink font-grotesk antialiased relative isolate overflow-x-clip">
-      {showCursorTrail && <MeteorCursor />}
+      {showCursorTrail && !calm && <MeteorCursor />}
 
       {sky && zone !== 'other' && <SkyHome away={zone === 'sky' ? null : zone} from={from.current} />}
 
       <div key={page} className={`page is-${page}${leaving ? ' leaving' : ''}`}>
-      {page !== 'sky' && !shown.pathname.startsWith('/admin') && <Galaxy haze={page !== 'about'} />}
+      {page !== 'sky' && !shown.pathname.startsWith('/admin') && <Galaxy />}
+      {page === 'resume' && !calm && <Spin />}
       {/* Keyed by path so navigating away from a broken page clears the error. */}
       <ErrorBoundary key={shown.pathname}>
       <Suspense fallback={<div className="min-h-screen" />}>

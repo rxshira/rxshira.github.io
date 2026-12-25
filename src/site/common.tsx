@@ -2,6 +2,7 @@ import type { CSSProperties, FocusEvent, PointerEvent as RPointerEvent } from 'r
 import { Link } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import type { Course } from '../data/courses';
+import { setCalm, useCalm, useDeviceCalm } from '../lib/motion';
 import { groupCourses, type Entry } from '../lib/entries';
 import { safeHref, safeImageSrc, safeMailto } from '../lib/safeUrl';
 import { S } from './util';
@@ -41,6 +42,17 @@ export const CloseX = ({ onClick, dataClose }: { onClick: () => void; dataClose?
 );
 
 /** Portrait, name and tagline (Resume page only) plus the page/contact nav, shared by both pages. */
+/** Turns every animation on the site off, or back on. Hidden if the device already asks for less motion. */
+const MotionButton = () => {
+  const calm = useCalm(), device = useDeviceCalm();
+  if (device) return null;
+  return (
+    <button type="button" className="motion" onClick={() => setCalm(!calm)}>
+      <StarIcon />{calm ? 'Bring back animations' : 'Remove animations'}
+    </button>
+  );
+};
+
 export const SiteHeader = ({ current }: { current: 'sky' | 'resume' | 'about' }) => {
   const { settings } = useData();
   const name = settings.name?.trim() || '';
@@ -62,7 +74,7 @@ export const SiteHeader = ({ current }: { current: 'sky' | 'resume' | 'about' })
           {tagline && <p style={{ margin: '6px 0 0', fontSize: 16, lineHeight: 1.35, color: '#C3C5CD' }}>{tagline}</p>}
         </div>
       </div>}
-      <nav aria-label="Pages and contact" style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', fontSize: 17 }}>
+      <nav aria-label="Pages and contact" style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', gap: '0 18px', fontSize: 17 }}>
         <Link to="/" aria-current={current === 'sky' ? 'page' : undefined} style={navA}>Sky</Link>
         <Link to="/resume" aria-current={current === 'resume' ? 'page' : undefined} style={navA}>Resume</Link>
         <Link to="/about" aria-current={current === 'about' ? 'page' : undefined} style={navA}>About me</Link>
@@ -71,6 +83,7 @@ export const SiteHeader = ({ current }: { current: 'sky' | 'resume' | 'about' })
         {github && <a href={github} style={navA}>GitHub</a>}
         {x && <a href={x} style={navA}>X</a>}
       </nav>
+      <MotionButton />
     </header>
   );
 };
