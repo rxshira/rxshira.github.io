@@ -6,20 +6,18 @@ import { CloseX, Degree } from './common';
 import { clamp, mix, random, smooth, sprite } from './worlds/world';
 
 /**
- * The Education arm: its stars rearrange into a Hertzsprung-Russell diagram of every course.
- * Across is time, as colour: this semester hot and blue, the first one cool and red. Courses
- * lie on the main sequence; humanities are the giants above it, grad courses the supergiants.
+ * The Education arm: its stars rearrange into a river of every course that you scroll down,
+ * coloured as on a Hertzsprung-Russell diagram: this semester hot and blue, the first one cool
+ * and red. Humanities are giants, grad courses supergiants. (Tag wide-star-chart has the
+ * diagram itself, spread across the window.)
  *
  * `plan` places everything. The courses are ordinary elements that CSS lights and animates, over
  * one canvas on the graphics card: the glow, and the small stars. (Blurred shadows, see-through
- * layers and many fades at once are slow in Firefox, so there are none.) On a window
- * too small for the diagram, the same stars run down the page instead and it scrolls.
+ * layers and many fades at once are slow in Firefox, so there are none.)
  */
 type Kind = 'main' | 'giant' | 'super';
 interface Star { course: Course; term: number; kind: Kind; age: number; x: number; y: number; r: number; wide: number }
-/** Where the heading goes: lower left with its line of explanation, there without it, or upper right. */
-type Heading = 'full' | 'short' | 'corner';
-interface Plan { stars: Star[]; terms: { name: string; color: string; age: number; x: number; y: number; wide: number }[]; w: number; h: number; flat: boolean; line: [number, number, number][]; x: number; heading: Heading; /** Size of the text and stars. */ z: number; keys: { text: string; x: number; y: number }[] }
+interface Plan { stars: Star[]; terms: { name: string; color: string; age: number; x: number; y: number; wide: number }[]; w: number; h: number; /** The band the stars lie along: points and their age. */ line: [number, number, number][]; x: number }
 
 const RADIUS = { main: 8.5, giant: 15, super: 24 };
 const kindOf = (c: Course): Kind => (c.graduate ? 'super' : c.humanities ? 'giant' : 'main');
@@ -42,67 +40,12 @@ const linesOf = (c: Course, wide: number, size: number) => {
 
 const plan = (courses: Course[], w: number, h: number): Plan => {
   const groups = groupCourses(courses).filter((g) => g.color);
-  const n = groups.length, side = w > 900 ? Math.min(64, w * 0.05) : 20, across = w - 2 * side;
-  const sorted = groups.map((g) => ({ g, by: (k: Kind) => g.courses.filter((c) => kindOf(c) === k) }));
-  const big = w > 1700 ? 1.14 : 1; // the text is larger there (site.css)
-
-  /** The diagram, with text and stars at size `z`; null if something would touch. */
-  const diagram = (z: number, heading: Heading): Plan | null => {
-    // A summer is a short term with a class or two: it gets a narrower column.
-    const share = groups.map((g) => (/^summer/i.test(g.name) && g.courses.length < 3 ? 0.7 : 1)), all = share.reduce((a, b) => a + b, 0);
-    const step = share.map((k) => (k / all) * across), left = share.map((_, i) => side + step.slice(0, i).reduce((a, b) => a + b, 0));
-    if (Math.max(...step) < 150) return null;
-    const terms: Plan['terms'] = [], stars: Star[] = [], keys: Plan['keys'] = [], boxes: number[][] = [];
-    const R = { main: RADIUS.main * z, giant: RADIUS.giant * z, super: RADIUS.super * z }, slant = 15 * z, top = 104, foot = h - 122;
-    /** Width for a name. On the band, each star sits a little further right than the one above. */
-    const room = (k: Kind, j: number, i: number) => step[i] - R[k] - 34 - (k === 'main' ? j * slant + 4 : k === 'giant' ? 12 : 0);
-    const tall = (c: Course, k: Kind, j: number, i: number) => Math.max(2 * R[k] + 10, linesOf(c, room(k, j, i), (k === 'main' ? (big > 1 ? 16.5 : 14.5) : big > 1 ? 18 : 16) * z) * 18 * big * z + 13 * z);
-    const put = (course: Course, term: number, kind: Kind, j: number, x: number, y: number, r: number) => {
-      const t = tall(course, kind, j, term), wide = room(kind, j, term);
-      stars.push({ course, term, kind, age: groups[term].age ?? 0, x, y: y + t / 2, r, wide }); boxes.push([x - r, x + r + 9 + wide, y, y + t]);
-      return y + t;
-    };
-    const heights = sorted.map(({ by }, i) => (['main', 'giant', 'super'] as const).map((k) => by(k).reduce((s, c, j) => s + tall(c, k, j, i), 0)));
-    // The band runs from the top left to the bottom right; a tall column shifts just enough to fit.
-    const from = top + heights[0][1] + heights[0][2] + 20 * z, to = foot - heights[n - 1][0] - 4;
-    const starts = heights.map(([main, giants, supers], i) => Math.max(top + giants + supers + 6, Math.min(foot - main - 4, mix(from, to, n > 1 ? (left[i] - side) / (left[n - 1] - side) : 0))));
-    sorted.forEach(({ g, by }, i) => {
-      const x0 = left[i], age = g.age ?? 0;
-      terms.push({ name: g.name, color: g.color ?? '', age, x: x0, y: h - 104, wide: step[i] });
-      let y = starts[i];
-      by('main').forEach((c, j) => { y = put(c, i, 'main', j, x0 + 12 + j * slant, y, R.main * mix(1.35, 0.8, age)); });
-      // Giants float higher above the band the cooler they are, as the giant branch does.
-      y = top + heights[i][2] + (starts[i] - top - heights[i][2] - heights[i][1]) * (i ? 0.5 : 0.3);
-      by('giant').forEach((c, j) => { y = put(c, i, 'giant', j, x0 + 24 + (j % 2) * 12, y, R.giant); });
-      y = top;
-      by('super').forEach((c, j) => { y = put(c, i, 'super', j, x0 + 30, y, R.super); });
-    });
-    // The heading's own place, as in site.css.
-    const head = heading === 'corner' ? [w - side - 340, w - side - 60, 100, 206] : [side, side + Math.min(330, w * 0.24) + 8, h - 138 - (heading === 'full' ? 168 : 104), h];
-    const hits = (a: number[], b: number[]) => a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2];
-    if (boxes.some((b) => b[3] > foot + 2 || hits(b, head))) return null;
-
-    const free = (k: Kind) => sorted.findIndex(({ by }, i) => i > 0 && !by(k).length && (k === 'super' || i > n / 2));
-    for (const [k, text, y] of [['super', 'Supergiants: grad courses', () => top + 14], ['giant', 'Giants: humanities', (i: number) => mix(top, starts[i], 0.55)]] as const) {
-      const i = free(k), at = i > 0 ? [left[i] + 8, left[i] + 198, y(i), y(i) + 22] : null;
-      if (at && stars.some((x) => x.kind === k) && !hits(at, head) && !boxes.some((b) => hits(at, b))) keys.push({ text, x: at[0], y: at[2] });
-    }
-    const main = stars.filter((x) => x.kind === 'main');
-    const mid = sorted.map((_, i) => { const m = main.filter((x) => x.term === i); return m.length ? [m.reduce((a, x) => a + x.x, 0) / m.length + step[i] * 0.22, m.reduce((a, x) => a + x.y, 0) / m.length, groups[i].age ?? 0] as [number, number, number] : null; }).filter((x) => x !== null);
-    const a = mid[0], b = mid[mid.length - 1];
-    const line = a && b ? [[-60, a[1] - 90, -0.1] as [number, number, number], ...mid, [w + 40, b[1] + 110, 1.1] as [number, number, number]] : [];
-    return { stars, terms, w, h, flat: false, line, x: side, heading, z, keys };
-  };
-  if (n) for (const [z, heading] of [[1, 'full'], [1, 'short'], [1, 'corner'], [0.93, 'short'], [0.93, 'corner'], [0.87, 'corner']] as const) {
-    const fits = diagram(z, heading);
-    if (fits) return fits;
-  }
-
-  const terms: Plan['terms'] = [], stars: Star[] = [], keys: Plan['keys'] = [];
+  const side = 20, sorted = groups.map((g) => ({ g, by: (k: Kind) => g.courses.filter((c) => kindOf(c) === k) }));
+  const terms: Plan['terms'] = [], stars: Star[] = [];
   const put = (course: Course, term: number, kind: Kind, x: number, y: number, r: number, wide: number) => stars.push({ course, term, kind, age: groups[term].age ?? 0, x, y, r, wide });
-  // Down the page: each semester in turn, its giants first.
+  // Each semester in turn, its biggest stars first.
   const wide = Math.min(w, 620), x0 = (w - wide) / 2 + side, line: Plan['line'] = [];
-  let y = 236;
+  let y = 312;
   sorted.forEach(({ g, by }, i) => {
     const age = g.age ?? 0, sway = (k: number) => x0 + 26 + 16 * Math.sin(k / 105);
     terms.push({ name: g.name, color: g.color ?? '', age, x: x0, y, wide: wide - 2 * side });
@@ -114,8 +57,8 @@ const plan = (courses: Course[], w: number, h: number): Plan => {
     }
     y += 26;
   });
-  for (let k = 0; k <= 12; k++) line.push([x0 + 26 + 16 * Math.sin(mix(200, y, k / 12) / 105), mix(200, y, k / 12), k / 12]);
-  return { stars, terms, w, h: Math.max(h, y + 40), flat: true, line, x: x0, heading: 'short', z: 1, keys };
+  for (let k = 0; k <= 12; k++) line.push([x0 + 26 + 16 * Math.sin(mix(276, y, k / 12) / 105), mix(276, y, k / 12), k / 12]);
+  return { stars, terms, w, h: Math.max(h, y + (w > 900 ? 90 : 40)), line, x: x0 };
 };
 
 const paler = (rgb: string, k: number) => rgb.split(',').map((v) => Math.round(mix(Number(v), 255, k))).join(',');
@@ -127,7 +70,7 @@ const curve = (p: Plan) => {
     let d = clamp(k) * total, i = 0;
     while (i < lens.length - 1 && d > lens[i]) d -= lens[i++];
     const t = clamp(d / (lens[i] || 1)), a = p.line[i], b = p.line[i + 1];
-    return [mix(a[0], b[0], t), mix(a[1], b[1], p.flat ? t : mix(t, smooth(t), 0.5)), mix(a[2], b[2], t)];
+    return [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
   };
 };
 const hues = Array.from({ length: 24 }, (_, i) => ageColor(i / 23)), hue = (k: number) => hues[Math.round(clamp(k) * 23)];
@@ -142,8 +85,8 @@ const glow = (p: Plan) => {
   const even = curve(p), halos = new Map<string, HTMLCanvasElement>();
   const halo = (rgb: string) => { let h = halos.get(rgb); if (!h) halos.set(rgb, (h = sprite(rgb))); return h; };
   b.setTransform(0.25, 0, 0, 0.25, 0, 0); b.globalCompositeOperation = 'lighter';
-  const thick = p.flat ? 40 : 84;
-  b.globalAlpha = p.flat ? 0.02 : 0.016;
+  const thick = 40;
+  b.globalAlpha = 0.02;
   for (let i = 0; i < 480; i++) {
     const [x, y, k] = even(r()), R = thick * (0.8 + 1.7 * r());
     b.drawImage(halo(hue(k)), x + bell() * thick - R, y + bell() * thick * 0.8 - R, 2 * R, 2 * R);
@@ -156,7 +99,7 @@ const glow = (p: Plan) => {
   b.globalCompositeOperation = 'source-over'; b.globalAlpha = 0.34;
   const dark = halo('8,9,13');
   for (const s of p.stars) {
-    const lines = linesOf(s.course, s.wide, 15 * p.z), W = Math.min(s.wide, (s.course.code.length + s.course.name.length + 2) * 7.9) + 70, H = lines * 20 + 44, x = s.x + s.r - 20;
+    const lines = linesOf(s.course, s.wide, 16), W = Math.min(s.wide, (s.course.code.length + s.course.name.length + 2) * 7.9) + 70, H = lines * 20 + 44, x = s.x + s.r - 20;
     b.drawImage(dark, x, s.y - H / 2, W, H); b.drawImage(dark, x, s.y - H / 2, W * 0.7, H); b.drawImage(dark, x + W * 0.3, s.y - H / 2, W * 0.7, H);
   }
   return cv;
@@ -182,8 +125,7 @@ const HAZE = 'precision mediump float; varying vec2 u; uniform sampler2D s; unif
 const WIDE = 12;
 
 /**
- * Small stars, on the graphics card: they fly in from the arm and settle, most along the band,
- * some up the giant branch, a few hot faint ones below it (white dwarfs).
+ * Small stars, on the graphics card: they fly in from the arm and settle along the band.
  */
 const fly = (cv: HTMLCanvasElement) => {
   const gl = cv.getContext('webgl', { antialias: false, depth: false, premultipliedAlpha: true });
@@ -225,30 +167,25 @@ const fly = (cv: HTMLCanvasElement) => {
     gl.uniform1f(u('age'), age); gl.uniform1f(u('t'), still ? 0 : t % 600);
     gl.drawArrays(gl.POINTS, 0, n);
   };
-  let last = 0;
   const frame = (ms: number) => {
-    // Once settled they only twinkle: a third of the frames will do, and none on a page that scrolls.
-    if (!settled || ms - last > 45) { paint(ms); last = ms; }
-    raf = settled && p?.flat ? 0 : requestAnimationFrame(frame);
+    paint(ms);
+    raf = settled ? 0 : requestAnimationFrame(frame); // then CSS has the courses twinkle: scrolling stays light
   };
   const run = () => { cancelAnimationFrame(raf); raf = 0; if (dead || !p) return; if (still || document.hidden) { settled = true; paint(performance.now()); } else raf = requestAnimationFrame(frame); };
   const show = (next: Plan, calm: boolean) => {
     p = next; still = calm;
     if (still) settled = true;
-    const r = random(911), bell = bellOf(r), even = curve(p), giants = p.stars.filter((s) => s.kind !== 'main'), data: number[] = [];
-    n = p.line.length > 1 ? (p.flat ? 1500 : 3400) : 0;
+    const r = random(911), bell = bellOf(r), even = curve(p), data: number[] = [];
+    n = 1900;
     for (let i = 0; i < n; i++) {
-      const pick = r(); let x = 0, y = 0, k = 0;
-      if (pick < 0.74 || !giants.length || p.flat) { const [ax, ay, ak] = even(r()), s = p.flat ? 44 : 58 + 22 * clamp(ak); x = ax + bell() * s; y = ay + bell() * s; k = ak + bell() * 0.05; }
-      else if (pick < 0.93) { const g = giants[Math.floor(r() * giants.length)], s = 40 + 90 * r(); x = g.x + bell() * s * 1.5; y = g.y + bell() * s; k = g.age + bell() * 0.08; }
-      else { const t = r(); x = p.w * (0.03 + 0.42 * t); y = p.h * (0.7 + 0.13 * t) + bell() * 26; k = t * 0.3; }
+      const [ax, ay, ak] = even(r()), x = ax + bell() * 44, y = ay + bell() * 44, k = ak + bell() * 0.05;
       const turn = r() * 6.283, far = (0.15 + 0.75 * r()) * Math.max(p.w, Math.min(p.h, 900)), rgb = paler(hue(k), 0.25 * r()).split(',').map((v) => Number(v) / 255);
       data.push(p.w / 2 + far * Math.cos(turn), Math.min(p.h, 800) / 2 + far * 0.55 * Math.sin(turn), x, y, ...rgb, 0.25 + 0.65 * r(), 0.45 + 1.25 * r() ** 5, 0.7 * r(), 1.1 + r(), r());
     }
     p.stars.forEach((s, i) => data.push(s.x, s.y, s.x, s.y, ...hue(s.age).split(',').map((v) => Number(v) / 255), 0.62, s.r * (s.kind === 'main' ? 4.4 : 3.2), 0.7 + s.term * 0.12, 0, -0.1 - ((i * 7) % 11) / 12));
     n = data.length / WIDE;
-    // Sharp enough, without ever filling more than about four million pixels.
-    const q = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(4e6 / (p.w * p.h)));
+    // Sharp enough, without ever filling more than about six million pixels.
+    const q = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(6e6 / (p.w * p.h)));
     cv.width = Math.round(p.w * q); cv.height = Math.round(p.h * q);
     gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
     gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, glow(p));
@@ -314,19 +251,17 @@ const StarChart = ({ courses, leaving, onClose }: { courses: Course[]; leaving: 
 
   const rest = groupCourses(courses).filter((g) => !g.color);
   return (
-    <article ref={box} className={`star-chart${p?.flat ? ' flat' : ''}${leaving ? ' bye' : ''}`} aria-label="Education" {...(leaving ? { inert: '' } : {})}
+    <article ref={box} className={`star-chart${leaving ? ' bye' : ''}`} aria-label="Education" {...(leaving ? { inert: '' } : {})}
       onClick={(e) => { if (!(e.target as HTMLElement).closest('li,button,h3,header') && !window.getSelection()?.toString()) onClose(); }}>
       <div className="sky-x"><CloseX onClick={onClose} /></div>
       {p && (
-        <div className="chart" style={{ height: p.h, '--z': p.z } as CSSProperties}>
+        <div className="chart" style={{ height: p.h }}>
           <canvas ref={dust} aria-hidden="true" />
-          <header className={`chart-title ${p.heading}`} style={p.heading === 'corner' ? {} : { left: p.x }}>
+          <header className="chart-title" style={{ left: p.x }}>
             <h2>Education</h2>
             <Degree />
-            {p.heading === 'full' && <p>A star chart of my classes. New ones burn hot and blue, old ones cool to red. Humanities are the giants, grad courses the supergiants.</p>}
+            <p>Every star is a class. New semesters burn hot and blue, old ones cool to red. Humanities are giants, grad courses supergiants.</p>
           </header>
-          {!p.flat && <div className="chart-scale" aria-hidden="true" style={{ top: p.h - 112, left: p.terms[0]?.x, right: p.terms[0]?.x, background: `linear-gradient(90deg,${p.terms.map((t) => `rgb(${t.color})`).join(',')})` }} />}
-          {p.keys.map((k) => <p key={k.text} className="chart-key" aria-hidden="true" style={{ left: k.x, top: k.y }}>{k.text}</p>)}
           {p.terms.map((t, i) => {
             const own = p.stars.filter((s) => s.term === i);
             return (

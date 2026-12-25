@@ -262,7 +262,7 @@ const create: CreateWorld = (cv, opt) => {
       }
       const rows = Math.ceil(n / cols);
       // A logarithmic spiral crosses every radius at the same angle, so this turns the arm level (or upright).
-      a.yaw = mid - Math.atan(1.55) + (across ? Math.PI / 2 : 0) + (a.chart && across ? -0.42 : 0); // a chart's band runs downhill
+      a.yaw = mid - Math.atan(1.55) + (across ? Math.PI / 2 : 0) + (a.chart && across ? -0.42 : 0); // tilted, so that the core shows behind the star chart
       const c0 = onDisc(MID, mid, 0), rx = Math.cos(a.yaw), rz = -Math.sin(a.yaw);
       const line = Array.from({ length: 90 }, (_, i) => { const q = 2 + i * 0.11, p = onDisc(q, wind(a.base, q), 0), x = p[0] - c0[0], z = p[2] - c0[2]; return [x * rx + z * rz, x * rz - z * rx]; });
       const [u, v] = across ? [0, 1] : [1, 0];
