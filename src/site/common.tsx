@@ -152,9 +152,10 @@ export const EntryDetail = ({ cur, tags, newTab }: { cur: Entry; tags: boolean; 
         allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" style={{ marginTop: cur.body || cur.facts.length ? 16 : 14 }} />
     )}
     {tags && cur.tags && <p style={{ margin: '12px 0 0', fontSize: 15, lineHeight: 1.4, color: '#AEB0B8' }}>{cur.tags}</p>}
-    {cur.url && (
-      <p style={{ margin: '6px 0 0', fontSize: 17 }}>
-        <a href={cur.url} target={newTab ? '_blank' : undefined} rel={newTab ? 'noopener noreferrer' : undefined} style={{ display: 'inline-block', padding: '8px 0' }}>{cur.link}</a>
+    {(cur.url || !!cur.papers?.length) && (
+      <p style={{ margin: '6px 0 0', fontSize: 17, display: 'flex', flexWrap: 'wrap', gap: '0 24px' }}>
+        {cur.papers?.map((p, i) => <a key={`${i}:${p.url}`} href={p.url} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', padding: '8px 0' }}>{p.label}</a>)}
+        {cur.url && <a href={cur.url} target={newTab ? '_blank' : undefined} rel={newTab ? 'noopener noreferrer' : undefined} style={{ display: 'inline-block', padding: '8px 0' }}>{cur.link}</a>}
       </p>
     )}
   </div>

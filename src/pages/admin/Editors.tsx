@@ -4,6 +4,7 @@ import type { Project, Award, Volunteering, Teaching } from '../../context/DataC
 import { projectPhotos, type EntryDisplay } from '../../lib/entries';
 import { EditorBanner, Field, ListInput, Section, StarIcon } from './ui';
 import { DisplayEditor } from './DisplayEditor';
+import { PapersEditor } from './PapersEditor';
 import { PhotosEditor } from './PhotosEditor';
 import { input, textarea, hint, btnPrimary, btnSecondary, btnIcon, labelText } from './styles';
 import type { EntryPreview } from './utils';
@@ -94,6 +95,8 @@ export const ProjectEditor = ({ item: it, isNew, set, onSave, onClose, saving, l
           <p className={hint}>The site shows one link: the website if set, else GitHub, else the video.</p>
         </div>
       </Section>
+
+      <PapersEditor papers={it.papers ?? []} entryKey={it.id || it.title} canUpload={canUpload} onChange={(papers) => set({ papers })} />
 
       <DisplayEditor display={it.display} onChange={displaySetter(set)} preview={preview}
         linkMode={it.links?.website || it.links?.github || it.links?.video ? 'url' : 'no-url'} />

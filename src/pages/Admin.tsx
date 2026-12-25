@@ -48,7 +48,7 @@ const Admin = () => {
   const {
     projects, work, research, courses, awards, volunteering, teaching, settings, status, docBytes,
     addItem, updateItem, deleteItem, moveItem, setStar,
-    addCourse, updateCourse, deleteCourse,
+    addCourse, updateCourse, moveCourse, deleteCourse,
     addAward, updateAward, deleteAward,
     addVolunteering, updateVolunteering, deleteVolunteering,
     addTeaching, updateTeaching, deleteTeaching,
@@ -271,10 +271,11 @@ const Admin = () => {
   };
 
   // ---- savers ----
-  /** Delete the uploaded files of photos that are no longer on an entry (after it saved). */
-  const dropPhotoFiles = (before: Photo[] | undefined, after: Photo[] | undefined) => {
-    const keep = new Set((after || []).map(p => p.path).filter(Boolean));
-    const gone = (before || []).map(p => p.path).filter((p): p is string => !!p && !keep.has(p));
+  /** Delete the uploaded photos and papers that are no longer on an entry (after it saved). */
+  type Stored = Pick<Photo, 'path'>;
+  const dropFiles = (before: Stored[], after: Stored[]) => {
+    const keep = new Set(after.map(p => p.path).filter(Boolean));
+    const gone = before.map(p => p.path).filter((p): p is string => !!p && !keep.has(p));
     if (gone.length) void import('../lib/sitePhotos').then(m => m.deleteSitePhotos(gone));
   };
 
@@ -287,10 +288,13 @@ const Admin = () => {
       title: (itemDraft.item.title || '').trim(),
       featured: !!itemDraft.item.featured,
       techStack: itemDraft.item.techStack || [],
+      ...(itemDraft.item.papers ? { papers: itemDraft.item.papers.map((p) => ({ ...p, label: p.label.trim(), url: p.url.trim() })).filter((p) => p.label || p.url) } : {}),
     });
+    const nowhere = item.papers?.find((p) => !safeHref(p.url));
     if (!item.title) return showNotice({ kind: 'error', text: 'Give the entry a full name before saving.' });
     const bad = badUrls([['GitHub', item.links?.github], ['Website', item.links?.website], ['Video', item.links?.video]]);
     if (bad.length) return showNotice({ kind: 'error', text: `These links aren't valid http(s) URLs: ${bad.join(', ')}.` });
+    if (nowhere) return showNotice({ kind: 'error', text: `The paper "${nowhere.label || nowhere.url}" needs a valid http(s) link.` });
     if (item.imagePath && !safeImageSrc(item.imagePath)) {
       return showNotice({ kind: 'error', text: 'The image must be an uploaded photo, an http(s) URL, or a file name in /images.' });
     }
@@ -298,7 +302,7 @@ const Admin = () => {
       () => original ? updateItem(list, item, original) : addItem(list, item),
       {
         overwrite: original ? () => updateItem(list, item, original, true) : undefined,
-        onSuccess: () => { setItemDraft(null); if (original) dropPhotoFiles(original.photos, item.photos); },
+        onSuccess: () => { setItemDraft(null); if (original) dropFiles([...original.photos ?? [], ...original.papers ?? []], [...item.photos ?? [], ...item.papers ?? []]); },
       });
   };
 
@@ -557,7 +561,7 @@ const Admin = () => {
                   key: p.id, title: e?.title || p.title, sub: e?.meta || p.subtitle, sky: e?.sky, starred: !!p.featured,
                   onStar: () => toggleStar(listKey, p),
                   onEdit: () => setItemDraft({ list: listKey, original: p, item: { ...p, links: { ...(p.links || {}) } } }),
-                  onDelete: () => confirmDelete(p.title, () => deleteItem(listKey, p.id).then(() => dropPhotoFiles(p.photos, []))),
+                  onDelete: () => confirmDelete(p.title, () => deleteItem(listKey, p.id).then(() => dropFiles([...p.photos ?? [], ...p.papers ?? []], []))),
                 };
               });
               return (
@@ -637,7 +641,7 @@ const Admin = () => {
             ))}
 
             {activeTab === 'courses' && (
-              <CoursesPanel courses={courses} settings={settings} onMove={reorder('courses')}
+              <CoursesPanel courses={courses} settings={settings} onMove={(code, by) => run('new order', () => moveCourse(code, by))}
                 onSettings={(changes) => run('education', () => updateSettings(changes, settings))}
                 onAdd={(c: Course) => {
                   if (!c.code || !c.name) { showNotice({ kind: 'error', text: 'A course needs a code and a name.' }); return Promise.resolve(false); }

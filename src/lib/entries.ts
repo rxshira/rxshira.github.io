@@ -31,6 +31,15 @@ export interface Photo {
   h?: number;
 }
 
+/** A paper or other file on a project: a PDF uploaded under site-papers/, or a link. */
+export interface Paper {
+  /** Link text; "Read the paper" if empty. */
+  label: string;
+  url: string;
+  /** Storage path of an uploaded one, so removing it can delete the file. */
+  path?: string;
+}
+
 /** A photo ready to render: a sanitized src plus alt text. */
 export interface EntryPhoto { src: string; alt: string; w?: number; h?: number }
 
@@ -93,6 +102,8 @@ export interface Entry {
   facts: Fact[];
   /** Photos shown under the facts, above the tags. */
   photos: EntryPhoto[];
+  /** Papers and files, with sanitized URLs. */
+  papers?: Paper[];
   /** Link text; empty when there is no link. */
   link: string;
   /** Sanitized URL ('' when none). */
@@ -238,6 +249,7 @@ const fromProject = (p: WithDisplay<Project>, topic: TopicName, list: 'work' | '
     topic, full: p.title, org: p.subtitle || '', date: formatDate(p.timeline), body: p.description || '',
     tags: (p.techStack || []).join(', '), url, featured: !!p.featured, player: '',
     photos: toEntryPhotos(projectPhotos(p), p.title),
+    papers: (Array.isArray(p.papers) ? p.papers : []).flatMap((x) => { const to = safeHref(x?.url); return to ? [{ label: x.label?.trim() || 'Read the paper', url: to }] : []; }),
     source: { list, id: p.id }, seed: `${list}:${p.id}`,
     defaultMeta: p.subtitle || p.timeline || '', defaultFacts: statsFacts(p), defaultLink: linkLabelFor(p),
   }, p.display, suggest);

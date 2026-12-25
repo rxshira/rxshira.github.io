@@ -180,3 +180,20 @@ test("storage: site photos are public to view, admin-only to change, images only
   await assertFails(deleteObject(ref(env.authenticatedContext("alice").storage(), path)));
   await assertSucceeds(deleteObject(ref(adminStorage(), path)));
 });
+
+test("storage: papers are public to read, admin-only to change, PDFs only", async () => {
+  const bytes = new Uint8Array([1, 2, 3]);
+  const pdf = {contentType: "application/pdf"};
+  const adminStorage = () => env.authenticatedContext(ADMIN_UID).storage();
+  const path = "site-papers/sparrow/1-paper.pdf";
+  await assertFails(uploadBytes(ref(env.unauthenticatedContext().storage(), path), bytes, pdf));
+  await assertFails(uploadBytes(ref(env.authenticatedContext("alice").storage(), path), bytes, pdf));
+  await assertSucceeds(uploadBytes(ref(adminStorage(), path), bytes, pdf));
+  await assertSucceeds(uploadBytes(ref(adminStorage(), "site-papers/sparrow/15mb.pdf"), new Uint8Array(15 * 1024 * 1024), pdf));
+  await assertFails(uploadBytes(ref(adminStorage(), "site-papers/sparrow/big.pdf"), new Uint8Array(20 * 1024 * 1024 + 1), pdf));
+  await assertFails(uploadBytes(ref(adminStorage(), "site-papers/sparrow/x.png"), bytes, {contentType: "image/png"}));
+  await assertFails(uploadBytes(ref(adminStorage(), "site-papers/sparrow/x.html"), bytes, {contentType: "text/html"}));
+  await assertSucceeds(getBytes(ref(env.unauthenticatedContext().storage(), path)));
+  await assertFails(deleteObject(ref(env.authenticatedContext("alice").storage(), path)));
+  await assertSucceeds(deleteObject(ref(adminStorage(), path)));
+});

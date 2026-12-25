@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type InputHTMLAttributes } from 'react';
 import { Trash2 } from 'lucide-react';
 import type { Course } from '../../context/DataContext';
 import type { SiteSettings } from '../../data/settings';
-import { termName, termRank } from '../../lib/entries';
+import { groupCourses, termName, termRank } from '../../lib/entries';
 import { PageHead, ReorderControls, Banner, Empty } from './ui';
 import { input, btnPrimary, btnIcon, danger } from './styles';
 
@@ -68,7 +68,8 @@ export const CoursesPanel = ({ courses, settings, onSettings, onAdd, onUpdate, o
   onUpdate: (oldCode: string, changes: Partial<Course>) => Promise<boolean>;
   onProblem: (text: string) => void;
   onDelete: (c: Course) => void;
-  onMove: (from: number, to: number) => void;
+  /** One place up or down within the semester. */
+  onMove: (code: string, by: 1 | -1) => Promise<boolean>;
 }) => {
   const [draft, setDraft] = useState<Course>(blank);
   // One save at a time, in order, so an edit made right after a new code finds the course.
@@ -83,6 +84,7 @@ export const CoursesPanel = ({ courses, settings, onSettings, onAdd, onUpdate, o
     last.current = mine;
     return mine;
   };
+  const move = (c: Course, by: 1 | -1) => { last.current = last.current.then(() => onMove(recoded.current.get(c) ?? c.code, by)); };
   // A row keeps its key when its code changes, so typing in its other boxes survives that too.
   const [rowOf, setRowOf] = useState<Record<string, string>>({});
   const recode = (c: Course, code: string) => {
@@ -103,7 +105,7 @@ export const CoursesPanel = ({ courses, settings, onSettings, onAdd, onUpdate, o
   return (
     <div className="space-y-6">
       <PageHead title="Education">Your degree and coursework. Each edit saves when you leave the field.</PageHead>
-      <Banner tone="info">Shown on the Resume page and in the sky's Education arm, by semester, newest first. Within a semester, in this order. Summers count too: write "Summer 2025". On the star chart, STEM classes are giants, grad courses supergiants and humanities smaller stars.</Banner>
+      <Banner tone="info">Shown on the Resume page and in the sky's Education arm, by semester, newest first. Within a semester, in the order below: use the arrows to change it. Summers count too: write "Summer 2025". On the star chart, STEM classes are giants, grad courses supergiants and humanities smaller stars.</Banner>
 
       <div className="grid gap-2 sm:grid-cols-2">
         {([['degree', 'Degree', 'B.S. in …'], ['school', 'School', 'University']] as const).map(([k, label, hint]) => (
@@ -126,10 +128,14 @@ export const CoursesPanel = ({ courses, settings, onSettings, onAdd, onUpdate, o
       </form>
 
       {courses.length === 0 ? <Empty>No courses yet.</Empty> : (
-        <ul className="border-t border-line">
-          {courses.map((c, i) => (
-            <li key={keys[i]} className="flex items-start sm:items-center gap-1 border-b border-line py-2">
-              <ReorderControls index={i} total={courses.length} onMove={onMove} what="course" />
+        <div className="space-y-6">
+          {groupCourses(courses).map((g) => (
+            <section key={g.name}>
+              <h2 className="pb-2 text-[18px] font-medium text-ink">{g.name}</h2>
+              <ul className="border-t border-line">
+          {g.courses.map((c, i) => (
+            <li key={keys[courses.indexOf(c)]} className="flex items-start sm:items-center gap-1 border-b border-line py-2">
+              <ReorderControls index={i} total={g.courses.length} onMove={(from, to) => move(c, to > from ? 1 : -1)} what="course" />
               <div className="flex-1 min-w-0 grid gap-1.5 sm:grid-cols-[6.5rem_minmax(0,2fr)_minmax(0,1fr)_auto] items-center">
                 <Cell className={`${input} font-medium`} value={c.code} placeholder="Code" aria-label="Course code" onProblem={onProblem} onSave={(code) => recode(c, code)}
                   check={(v) => !v ? 'A course needs a code, so the old one was kept.' : courses.some((x) => x !== c && x.code === v) && `Not changed: another course already uses "${v}".`} />
@@ -146,7 +152,10 @@ export const CoursesPanel = ({ courses, settings, onSettings, onAdd, onUpdate, o
               </button>
             </li>
           ))}
-        </ul>
+              </ul>
+            </section>
+          ))}
+        </div>
       )}
     </div>
   );

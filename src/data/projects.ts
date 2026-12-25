@@ -1,4 +1,4 @@
-import type { EntryDisplay, Photo } from '../lib/entries';
+import type { EntryDisplay, Paper, Photo } from '../lib/entries';
 export interface Project {
   /** Redesign display fields (short title, headline, constellation, facts, link label). */
   display?: EntryDisplay;
@@ -21,6 +21,8 @@ export interface Project {
   imagePath?: string;
   /** Photos shown in the detail panel, in order. */
   photos?: Photo[];
+  /** Papers, posters, slides: uploaded PDFs or links. */
+  papers?: Paper[];
   stats?: {
     maxAltitude: { ft: number; m: number };
     maxVelocity: { mph: number; mps: number };

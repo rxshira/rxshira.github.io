@@ -6,6 +6,7 @@ import type { Volunteering } from '../data/volunteering';
 import type { Teaching } from '../data/teaching';
 import type { SiteSettings } from '../data/settings';
 import type { DocumentData } from 'firebase/firestore';
+import { groupCourses } from '../lib/entries';
 import { hasFirebaseConfig as isConfigValid } from '../lib/firebaseConfig';
 import {
   SaveError, keyOf, moveByKey, sameContent, approxDocBytes, DOC_SAFE_BYTES,
@@ -70,6 +71,8 @@ interface DataContextType {
   setStar: (list: ListKey, id: string, featured: boolean) => Promise<void>;
   /** Change only these fields of a course matched by its OLD code (so the code itself can be edited). */
   updateCourse: (oldCode: string, changes: Partial<Course>) => Promise<void>;
+  /** Move a course one place up (-1) or down (1) within its semester. */
+  moveCourse: (code: string, by: 1 | -1) => Promise<void>;
   addCourse: (course: Course) => Promise<void>;
   deleteCourse: (code: string) => Promise<void>;
   updateAward: (award: Award, original?: Award, force?: boolean) => Promise<void>;
@@ -508,6 +511,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       return { courses: next };
     }), [mutate]);
+  // Worked out from the list as stored now, so every one of several quick presses counts.
+  const moveCourse = useCallback((code: string, by: 1 | -1) =>
+    mutate(cur => {
+      const list = cur<Course[]>('courses') || [];
+      const own = groupCourses(list).find(g => g.courses.some(c => keyOf(c) === code))?.courses ?? [];
+      const next = own[own.findIndex(c => keyOf(c) === code) + by];
+      return next ? { courses: moveByKey(list, code, keyOf(next)) } : {};
+    }), [mutate]);
   const addCourse = useCallback((c: Course) => addTo('courses', c), [addTo]);
   const deleteCourse = useCallback((code: string) => removeFrom('courses', code), [removeFrom]);
 
@@ -569,7 +580,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     projects, work, research, courses, awards, volunteering, teaching, settings,
     loading, status, docBytes,
     addItem, updateItem, deleteItem, moveItem, setStar,
-    updateCourse, addCourse, deleteCourse,
+    updateCourse, moveCourse, addCourse, deleteCourse,
     updateAward, addAward, deleteAward,
     updateVolunteering, addVolunteering, deleteVolunteering,
     updateTeaching, addTeaching, deleteTeaching,
@@ -577,7 +588,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }), [projects, work, research, courses, awards, volunteering, teaching, settings,
     loading, status, docBytes,
     addItem, updateItem, deleteItem, moveItem, setStar,
-    updateCourse, addCourse, deleteCourse,
+    updateCourse, moveCourse, addCourse, deleteCourse,
     updateAward, addAward, deleteAward,
     updateVolunteering, addVolunteering, deleteVolunteering,
     updateTeaching, addTeaching, deleteTeaching,

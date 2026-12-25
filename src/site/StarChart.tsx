@@ -41,18 +41,18 @@ const linesOf = (c: Course, wide: number, size: number) => {
 /** `top` is where the first semester starts, below the title. */
 const plan = (courses: Course[], w: number, h: number, top: number): Plan => {
   const groups = groupCourses(courses).filter((g) => g.color);
-  const side = 20, sorted = groups.map((g) => ({ g, by: (k: Kind) => g.courses.filter((c) => kindOf(c) === k) }));
+  const side = 20;
   const terms: Plan['terms'] = [], stars: Star[] = [];
   const put = (course: Course, term: number, kind: Kind, x: number, y: number, r: number, wide: number) => stars.push({ course, term, kind, age: groups[term].age ?? 0, x, y, r, wide });
-  // Each semester in turn, its biggest stars first.
+  // Each semester in turn, its courses in the order the admin lists them.
   const wide = Math.min(w, 620), x0 = (w - wide) / 2 + side, line: Plan['line'] = [];
   let y = top;
-  sorted.forEach(({ g, by }, i) => {
+  groups.forEach((g, i) => {
     const age = g.age ?? 0, sway = (k: number) => x0 + 26 + 16 * Math.sin(k / 105);
     terms.push({ name: g.name, color: g.color ?? '', age, x: x0, y, wide: wide - 2 * side });
     y += 44;
-    for (const k of ['super', 'giant', 'main'] as const) for (const c of by(k)) {
-      const r = k === 'main' ? RADIUS.main * mix(1.25, 0.85, age) : RADIUS[k] * 0.92, x = sway(y), hold2 = wide - side - 104, // clear of the close button
+    for (const c of g.courses) {
+      const k = kindOf(c), r = k === 'main' ? RADIUS.main * mix(1.25, 0.85, age) : RADIUS[k] * 0.92, x = sway(y), hold2 = wide - side - 104, // clear of the close button
         t = Math.max(2 * r + 20, linesOf(c, hold2 - 32, k === 'main' ? 16 : 17) * 20 + 18);
       put(c, i, k, x, y + t / 2, r, hold2 - (x - x0 - 26)); y += t;
     }

@@ -1,9 +1,9 @@
-// Project photo uploads (admin only). Files go to Firebase Storage under site-photos/,
-// which storage.rules makes publicly readable and admin-only to change. Only the admin
+// Project photo and paper uploads (admin only). Files go to Firebase Storage under
+// site-photos/ and site-papers/, which storage.rules makes publicly readable and admin-only to change. Only the admin
 // imports this module (dynamically), so the public pages never download the Storage SDK.
 import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { app } from './firebase';
-import type { Photo } from './entries';
+import type { Paper, Photo } from './entries';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_EDGE = 2000;
@@ -67,13 +67,27 @@ export const uploadSitePhoto = async (file: File, entryKey: string): Promise<Pho
   return { url: await getDownloadURL(fileRef), path, w, h };
 };
 
-/** Delete uploaded photo files (best effort: a file that's already gone is fine). */
+const MAX_PAPER = 20 * 1024 * 1024;
+
+/** Upload one PDF for an entry, as it is, and return what to store on it. */
+export const uploadSitePaper = async (file: File, entryKey: string): Promise<Paper> => {
+  if (new TextDecoder().decode(await file.slice(0, 1024).arrayBuffer()).indexOf('%PDF-') < 0) throw new Error(`"${file.name}" isn't a PDF. Export it as a PDF and try again.`);
+  if (file.size >= MAX_PAPER) throw new Error(`"${file.name}" is over 20 MB.`);
+  const clean = (s: string) => s.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  const name = `${clean(file.name.replace(/\.pdf$/i, '')) || 'paper'}.pdf`;
+  const path = `site-papers/${clean(entryKey) || 'entry'}/${Date.now()}-${name}`;
+  const fileRef = ref(storage(), path);
+  await uploadBytes(fileRef, file, { contentType: 'application/pdf', contentDisposition: `inline; filename="${name}"`, cacheControl: 'public, max-age=31536000, immutable' });
+  return { label: '', url: await getDownloadURL(fileRef), path };
+};
+
+/** Delete uploaded photo and paper files (best effort: a file that's already gone is fine). */
 export const deleteSitePhotos = async (paths: string[]): Promise<void> => {
-  await Promise.all(paths.filter((p) => p.startsWith('site-photos/')).map(async (p) => {
+  await Promise.all(paths.filter((p) => /^site-(photos|papers)\//.test(p)).map(async (p) => {
     try {
       await deleteObject(ref(storage(), p));
     } catch (e) {
-      if ((e as { code?: string })?.code !== 'storage/object-not-found') console.warn('Could not delete photo file', p, e);
+      if ((e as { code?: string })?.code !== 'storage/object-not-found') console.warn('Could not delete file', p, e);
     }
   }));
 };
