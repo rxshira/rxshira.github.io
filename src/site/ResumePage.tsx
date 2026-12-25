@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { buildTopics, type Entry, type Topic, type TopicName } from '../lib/entries';
-import { CloseX, CourseGroups, EntryButton, EntryDetail, SiteHeader, StarIcon } from './common';
+import { CloseX, CourseGroups, Degree, EntryButton, EntryDetail, SiteHeader, StarIcon } from './common';
 import { S, entrySel, isPlaceholder, reducedMotion, useAim, usePointerMoved, useSky } from './util';
 import '../styles/site.css';
 
@@ -162,7 +162,8 @@ const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) 
             ))}
             {courses.length > 0 && (
               <section className="group all-courses">
-                <h2>Courses</h2>
+                <h2>Education</h2>
+                <Degree />
                 <CourseGroups courses={courses} />
               </section>
             )}

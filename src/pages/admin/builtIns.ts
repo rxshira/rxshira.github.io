@@ -10,6 +10,7 @@ import {
 } from '../../lib/entries';
 import type { Project } from '../../data/projects';
 import type { SiteSettings } from '../../data/settings';
+import type { Course } from '../../data/courses';
 
 type ListName = keyof ContentLists;
 
@@ -50,6 +51,35 @@ const SETTING_DEFAULTS: Partial<SiteSettings> = {
 };
 
 const SPARROW_FULL = 'SPARROW: Space Planning for Assembly and Repair with Reservations Over Wireless';
+
+const DEGREE = { degree: 'B.S. in Computer Science', school: 'Carnegie Mellon University' };
+/** When each course was taken. */
+const TERMS: Record<string, string[]> = {
+  'Fall 2024': ['15-112', '15-151', '16-161', '21-122'],
+  'Spring 2025': ['15-122', '15-150', '33-114'],
+  'Fall 2025': ['15-251', '15-312', '21-259'],
+  'Spring 2026': ['15-210', '15-386', '16-865', '33-104'],
+};
+const NEW_COURSES: Course[] = [
+  { code: '15-451', name: 'Algorithm Design and Analysis', department: 'Computer Science' },
+  { code: '15-414', name: 'Bug Catching: Automated Program Verification', department: 'Computer Science' },
+  { code: '16-891', name: 'Multi-Robot Planning and Coordination', department: 'Robotics', graduate: true },
+  { code: '36-218', name: 'Probability Theory for Computer Scientists', department: 'Statistics' },
+  { code: '80-150', name: 'Nature of Reason', department: 'Philosophy' },
+].map((c) => ({ ...c, term: 'Fall 2026' }));
+
+export interface EducationPlan { updates: { original: Course; item: Course }[]; adds: Course[]; settings: Partial<SiteSettings>; count: number }
+
+/** Semesters, this semester's courses and the degree. The degree is saved last, so an interrupted run is offered again. */
+export const planEducation = (courses: Course[], settings: SiteSettings): EducationPlan => {
+  if (settings.degree !== undefined) return { updates: [], adds: [], settings: {}, count: 0 };
+  const updates = courses.flatMap((original) => {
+    const term = Object.keys(TERMS).find((t) => TERMS[t].includes(original.code)) ?? NEW_COURSES.find((c) => c.code === original.code)?.term;
+    return term && !original.term?.trim() ? [{ original, item: { ...original, term } }] : [];
+  });
+  const adds = NEW_COURSES.filter((n) => !courses.some((c) => c.code === n.code));
+  return { updates, adds, settings: DEGREE, count: updates.length + adds.length + 1 };
+};
 
 export interface ItemChange<T = unknown> { list: ListName; original: T; item: T; label: string }
 export interface BuiltInPlan {

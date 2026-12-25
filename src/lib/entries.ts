@@ -61,8 +61,8 @@ export const SKY_NAMES = Object.keys(CONSTELLATIONS);
 
 export const TOPICS = ['Experience', 'Research', 'Projects', 'Teaching', 'Honors', 'Leadership'] as const;
 export type TopicName = typeof TOPICS[number];
-/** The homepage sky also has an arm for courses. */
-export type SectionName = TopicName | 'Courses';
+/** The homepage sky also has an arm for education. */
+export type SectionName = TopicName | 'Education';
 
 /** Which stored list an entry came from, so the admin can find it again. */
 export type EntrySource =
@@ -70,7 +70,7 @@ export type EntrySource =
   | { list: 'teaching' | 'volunteering'; id: string }
   | { list: 'awards'; id: string }
   | { list: 'aboutLinks'; index: number }
-  | { list: 'courses'; department: string };
+  | { list: 'courses'; group: string };
 
 /** What the public pages render. */
 export interface Entry {
@@ -99,6 +99,8 @@ export interface Entry {
   url: string;
   /** Constellation name; always a key of CONSTELLATIONS. */
   sky: string;
+  /** A shape of its own, drawn instead of `sky`: a semester, its stars coloured ("r,g,b") and sized by age. */
+  cluster?: Constellation & { color: string; size: number };
   /** Starred in the admin: sorts first among a topic's top 3. */
   featured: boolean;
   /** Spotify embed URL for the About page player ('' when none). */
@@ -312,27 +314,71 @@ export const buildTopics = (c: ContentLists, suggest?: SuggestFor): Topic[] => {
 /** The constellation for a department, by name. */
 const DEPARTMENT_SKIES: Record<string, string> = { 'computer science': 'code', robotics: 'robot-arm', physics: 'wave', mathematics: 'sigma', statistics: 'bell-curve', philosophy: 'question' };
 
-/** Courses by department (their "category" in the admin), both in stored order. */
-export const groupCourses = (courses: Course[]): [string, Course[]][] => {
-  const groups = new Map<string, Course[]>();
-  for (const c of courses) {
-    const name = c.department?.trim() || 'Other courses';
-    groups.set(name, [...(groups.get(name) ?? []), c]);
-  }
-  return [...groups];
+/** When a semester was, as a number to sort by; null if it isn't one ("Fall 2026" is). */
+export const termRank = (term?: string): number | null => {
+  const m = /^\s*(winter|spring|summer|fall)\s+(\d{4})\s*$/i.exec(term ?? '');
+  return m ? Number(m[2]) * 4 + ['winter', 'spring', 'summer', 'fall'].indexOf(m[1].toLowerCase()) : null;
 };
 
-/** Coursework for the sky: one entry (so one constellation) per department, in stored order. */
+/** Colours of stars by age, as on an H-R diagram: young ones burn hot and blue, the oldest still shining are cool and red. */
+const AGES = [[122, 160, 255], [178, 203, 255], [255, 244, 224], [255, 214, 130], [255, 160, 96], [255, 104, 84]];
+const ageColor = (k: number) => {
+  const at = Math.min(1, Math.max(0, k)) * (AGES.length - 1), i = Math.min(AGES.length - 2, Math.floor(at));
+  return AGES[i].map((v, j) => Math.round(v + (AGES[i + 1][j] - v) * (at - i))).join(',');
+};
+
+export interface CourseGroup {
+  name: string; courses: Course[];
+  /** For a semester: its star colour as "r,g,b", and its age from 0 (newest) to 1. */
+  color?: string; age?: number;
+}
+
+/** Courses by semester, newest first. Until any course has a semester, by department instead, in stored order. */
+export const groupCourses = (courses: Course[]): CourseGroup[] => {
+  const byTerm = courses.some((c) => termRank(c.term) !== null);
+  const groups = new Map<string, { rank: number; courses: Course[] }>();
+  for (const c of courses) {
+    const rank = byTerm ? termRank(c.term) : 0;
+    const name = byTerm ? (rank === null ? 'Other courses' : (c.term ?? '').trim().replace(/\s+/g, ' ').replace(/^./, (x) => x.toUpperCase())) : c.department?.trim() || 'Other courses';
+    const g = groups.get(name) ?? { rank: rank ?? -1, courses: [] };
+    g.courses.push(c);
+    groups.set(name, g);
+  }
+  const all = [...groups].map(([name, g]) => ({ name, ...g }));
+  if (!byTerm) return all.map(({ name, courses: list }) => ({ name, courses: list }));
+  const terms = all.filter((g) => g.rank >= 0).length;
+  return all.sort((a, b) => b.rank - a.rank).map((g, i) => {
+    if (g.rank < 0) return { name: g.name, courses: g.courses };
+    const age = i / Math.max(4, terms - 1);
+    return { name: g.name, courses: g.courses, age, color: ageColor(age) };
+  });
+};
+
+/** A semester's constellation: one star per course, strung along a wandering line. The same every time. */
+const clusterOf = (name: string, n: number): Constellation => {
+  let h = hash(name);
+  const r = () => { h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = (h ^ (h >>> 13)) >>> 0; return h / 4294967296; };
+  let y = 0.2 + 0.6 * r();
+  const stars = Array.from({ length: n }, (_, i): [number, number] => {
+    const step = 0.16 + 0.36 * r(), up = r() < 0.5;
+    y += (up ? y - step > 0.1 : y + step > 0.9) ? -step : step;
+    return [n === 1 ? 0.5 : 0.06 + (0.88 * i) / (n - 1) + (r() - 0.5) * (0.4 / n), Math.min(0.92, Math.max(0.08, y))];
+  });
+  return { name, stars, lines: stars.slice(1).map((_, i): [number, number] => [i, i + 1]) };
+};
+
+/** Coursework for the sky: one entry (so one constellation) per semester, newest first. */
 export const buildCourses = (courses: Course[], taken: string[]): Entry[] => {
   const used = new Set(taken);
-  return groupCourses(courses).map(([name, list]) => {
-    const wish = DEPARTMENT_SKIES[name.toLowerCase()];
-    const sky = wish && wish in CONSTELLATIONS && !used.has(wish) ? wish : pickSky(name, used);
+  return groupCourses(courses).map((g) => {
+    const wish = DEPARTMENT_SKIES[g.name.toLowerCase()];
+    const sky = wish && wish in CONSTELLATIONS && !used.has(wish) ? wish : pickSky(g.name, used);
     used.add(sky);
     return {
-      key: `courses:${name}`, topic: 'Courses', title: name, meta: '', full: name,
-      org: `${list.length} ${list.length === 1 ? 'course' : 'courses'}`, date: '', body: '', tags: '', facts: [], photos: [],
-      link: '', url: '', sky, featured: false, player: '', source: { list: 'courses', department: name },
+      key: `education:${g.name}`, topic: 'Education', title: g.name, meta: '', full: g.name,
+      org: `${g.courses.length} ${g.courses.length === 1 ? 'course' : 'courses'}`, date: '', body: '', tags: '', facts: [], photos: [],
+      link: '', url: '', sky, featured: false, player: '', source: { list: 'courses', group: g.name },
+      ...(g.color ? { cluster: { ...clusterOf(g.name, g.courses.length), color: g.color, size: 1.7 - 0.5 * (g.age ?? 0) } } : {}),
     };
   });
 };

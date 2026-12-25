@@ -168,7 +168,7 @@ const galaxy = (arms: number, stars: number) => {
   return { near: new Float32Array(near), soft: new Float32Array(soft) };
 };
 
-interface Figure { key: string; topic: number; x: number; y: number; z: number; stars: Vec[]; lines: number[][] }
+interface Figure { key: string; /** "r,g,b" of its stars, and their size. */ color: string; size: number; topic: number; x: number; y: number; z: number; stars: Vec[]; lines: number[][] }
 interface Arm { name: SectionName; listed: boolean; /** What its panel covers. */ covered: { right: number; bottom: number }; base: number; at: Vec; /** Where its name sits while you are outside. */ out: Vec; yaw: number; wide: number; tall: number; figs: Figure[]; path: Vec[]; lit: number; near: number }
 const AXES = ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 'far', 'ox', 'oy'] as const;
 type View = Record<typeof AXES[number], number>;
@@ -223,8 +223,8 @@ const create: CreateWorld = (cv, opt) => {
       name: t.name, listed: !!t.listed, covered: { right: 0, bottom: 0 }, base, at: [0, 0, 0], out: [0, 0, 0], yaw: base, wide: 1, tall: 1, lit: 0, near: 0,
       path: Array.from({ length: 12 }, (_, j) => { const q = 2.6 + j * 0.75; return onDisc(q, wind(base, q), 0); }),
       figs: t.entries.map((e) => {
-        const s = CONSTELLATIONS[e.sky] ?? CONSTELLATIONS.star ?? { stars: [], lines: [] };
-        return { key: e.key, topic: i, x: 0, y: 0, z: 0, lines: s.lines, stars: s.stars.map(([x, y]) => [(x - 0.5) * 1.12 * FIG, (0.5 - y) * FIG, (r() - 0.5) * 0.2] as Vec) };
+        const s = e.cluster ?? CONSTELLATIONS[e.sky] ?? CONSTELLATIONS.star ?? { stars: [], lines: [] };
+        return { key: e.key, color: e.cluster?.color ?? '241,241,238', size: e.cluster?.size ?? 1, topic: i, x: 0, y: 0, z: 0, lines: s.lines, stars: s.stars.map(([x, y]) => [(x - 0.5) * 1.12 * FIG, (0.5 - y) * FIG, (r() - 0.5) * 0.2] as Vec) };
       }),
     };
   });
@@ -364,7 +364,8 @@ const create: CreateWorld = (cv, opt) => {
     gl.uniform4f(well.u('view'), f, cam.ox, w / 2, h / 2); gl.uniform3f(well.u('tune'), q, 0, cam.oy); gl.uniform1f(well.u('t'), still ? 0 : t % 600);
     gl.uniform1f(well.u('size'), HOLE); gl.uniform1f(well.u('px'), size); gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
-  const HALO = sprite('241,241,238', true);
+  const halos = new Map<string, HTMLCanvasElement>();
+  const haloOf = (rgb: string) => { const had = halos.get(rgb); if (had) return had; const s = sprite(rgb, true); halos.set(rgb, s); return s; };
 
   /** Where "About me" sits: on the disc beside the core, so it goes round with the arms. In front as you arrive. */
   const ABOUT: Vec = [2 * Math.sin(0.5), 0, 2 * Math.cos(0.5)];
@@ -405,13 +406,16 @@ const create: CreateWorld = (cv, opt) => {
         }
         c.stroke();
         let under = -1e9;
+        const HALO = haloOf(g.color);
+        c.fillStyle = `rgb(${g.color})`;
         P.forEach((p, i) => {
           if (!p) return;
           under = Math.max(under, p[1]);
-          const s = Math.max(0.9, SIZE[i % SIZE.length] * size), H = s * (isHot ? 7 : 4.6);
+          const s = Math.max(0.9, (g.size === 1 ? SIZE[i % SIZE.length] * size : 3.2 * g.size * Math.max(0.6, size))), H = s * (isHot || g.size !== 1 ? 7 : 4.6);
           c.globalAlpha = Math.min(1, alpha * 0.75); c.drawImage(HALO, p[0] - H, p[1] - H, 2 * H, 2 * H);
           c.globalAlpha = Math.min(1, alpha); c.beginPath(); c.arc(p[0], p[1], s, 0, TAU); c.fill();
         });
+        c.fillStyle = INK;
         if (mine) {
           spots.push({ id: `entry:${g.key}`, x: m[0], y: m[1], r: px * 0.66 });
           if (inside > 0.45 && !((others || listed) && w <= 900)) tags.push({ id: `entry:${g.key}`, x: m[0], y: under + 9, rank: isHot ? -1 : 10 + Math.hypot(m[0] - w / 2, m[1] - h / 2) });

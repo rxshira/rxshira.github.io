@@ -105,7 +105,11 @@
 @media (max-width:900px){.site header{position:relative}.site header nav{order:2;margin-left:0!important}.site header>div:first-child{max-width:calc(100% - 116px)}.site .motion{font-size:13px;line-height:1.25}.site header>div~.motion{position:absolute;top:0;right:0;width:104px;min-height:48px;text-align:left}.site .motion .star{flex:0 0 auto}}
 html.calm .band canvas,html.calm .page,html.calm .page *,html.calm .pg-sky,html.calm .pg-sky *,html.calm .pg-sky *::before,html.calm .pg-sky *::after{animation:none!important;transition:none!important}
 
-/* Courses, all at once by department */
+/* Education: the degree, then every course at once by semester */
+.degree{margin:0 0 16px;font-size:16px;line-height:1.4;color:#C3C5CD}.degree b{display:block;font-size:19px;font-weight:600;letter-spacing:-.02em;color:#F1F1EE}.sky-panel .degree{margin-top:-8px}
+.course-groups h3 .age{display:inline-block;width:10px;height:10px;margin-right:9px;border-radius:50%;background:rgb(var(--star));box-shadow:0 0 9px 2px rgba(var(--star),.6)}
+.sky-panel.listed .thin{padding-left:10px;margin-left:-10px}
+.ages{margin:-6px 0 16px;font-size:14px;line-height:1.4;color:#8B8F9C}
 .course-groups{columns:var(--course-cols,3) 190px;column-gap:clamp(22px,2.2vw,44px)}.course-groups section{break-inside:avoid;padding-bottom:20px}
 .course-groups .big{column-span:all}.course-groups .big ul{columns:var(--course-cols,3) 190px;column-gap:clamp(22px,2.2vw,44px)}.course-groups li{break-inside:avoid}
 .course-groups h3{margin:0 0 5px;font-size:17px;font-weight:600;line-height:1.25;letter-spacing:-.015em;color:#F1F1EE;transition:color .2s}.course-groups .lit h3{color:#FF8FBC}

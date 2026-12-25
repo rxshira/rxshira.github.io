@@ -88,12 +88,12 @@ export const SiteHeader = ({ current }: { current: 'sky' | 'resume' | 'about' })
   );
 };
 
-/** Every course at once, by department: in the sky's Courses arm and on the Resume page. */
+/** Every course at once, by semester: in the sky's Education arm and on the Resume page. */
 export const CourseGroups = ({ courses, lit }: { courses: Course[]; lit?: string }) => (
   <div className="course-groups">
-    {groupCourses(courses).map(([name, list]) => (
+    {groupCourses(courses).map(({ name, courses: list, color }) => (
       <section key={name} className={`${list.length > 6 ? 'big' : ''}${lit === name ? ' lit' : ''}`} data-group={name}>
-        <h3>{name}</h3>
+        <h3>{color && <i className="age" style={{ '--star': color } as CSSProperties} aria-hidden="true" />}{name}</h3>
         <ul>
           {list.map((c, i) => (
             <li key={`${i}:${c.code}`}><span>{c.code}</span><span>{c.name}{c.graduate && <i> · grad</i>}</span></li>
@@ -144,3 +144,10 @@ export const EntryDetail = ({ cur, tags, newTab }: { cur: Entry; tags: boolean; 
     )}
   </div>
 );
+
+/** The degree and where, under the Education heading. Nothing until they are filled in in the admin. */
+export const Degree = () => {
+  const { settings } = useData();
+  const degree = settings.degree?.trim(), school = settings.school?.trim();
+  return degree || school ? <p className="degree">{degree && <b>{degree}</b>}{school && <span>{school}</span>}</p> : null;
+};

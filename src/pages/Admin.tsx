@@ -7,7 +7,7 @@ import type { Project, Award, Volunteering, Teaching, Course, SiteSettings } fro
 import { toSaveError, keyOf, newId, sameContent, fixProject, fixVolunteering, DOC_LIMIT_BYTES } from '../lib/siteContent';
 import { safeHref, safeImageSrc, safeSpotifyEmbed, safeMailto } from '../lib/safeUrl';
 import { buildTopics, type ContentLists, type Entry, type Photo } from '../lib/entries';
-import { planBuiltIns } from './admin/builtIns';
+import { planBuiltIns, planEducation } from './admin/builtIns';
 import { Banner, PageHead } from './admin/ui';
 import { EntryList, type ListRow } from './admin/EntryList';
 import { ProjectEditor, TeachingEditor, VolunteeringEditor, AwardEditor } from './admin/Editors';
@@ -29,7 +29,7 @@ const TABS: { id: Tab; label: string; note?: string }[] = [
   { id: 'teaching', label: 'Teaching' },
   { id: 'awards', label: 'Honors' },
   { id: 'volunteering', label: 'Leadership' },
-  { id: 'courses', label: 'Courses', note: 'Resume page' },
+  { id: 'courses', label: 'Education', note: 'Resume page and sky' },
   { id: 'settings', label: 'Settings' },
 ];
 const LIST_LABELS: Record<ListKey, string> = { work: 'Experience', research: 'Research', projects: 'Projects' };
@@ -108,6 +108,24 @@ const Admin = () => {
       const err = toSaveError(e);
       showNotice({ kind: 'error', text: `Stopped after ${done - 1} of ${count}: ${err.message} Press the button again to finish (it skips what's done).`, error: err });
     }
+  };
+  // Degree and semesters from the transcript, also written once.
+  const education = useMemo(() => (status === 'live' ? planEducation(courses, settings) : null), [status, courses, settings]);
+  const saveEducation = async () => {
+    if (!education) return;
+    const { updates, adds, count } = education;
+    let done = 0;
+    const step = async (label: string, fn: () => Promise<void>) => { setBuiltInsProgress(`Saving ${++done} of ${count}: ${label}…`); await fn(); };
+    try {
+      for (const u of updates) await step(u.item.code, () => updateCourse(u.original.code, u.item));
+      for (const c of adds) await step(c.code, () => addCourse(c));
+      await step('degree', () => updateSettings(education.settings, settings));
+      showNotice({ kind: 'saved', text: 'Saved. Your degree and semesters are on the site.' });
+    } catch (e) {
+      const err = toSaveError(e);
+      showNotice({ kind: 'error', text: `Stopped after ${done - 1} of ${count}: ${err.message} Press the button again to finish (it skips what's done).`, error: err });
+    }
+    setBuiltInsProgress(null);
   };
   // Saved entries as the site shows them, to label the lists.
   const shownBySource = useMemo(() => {
@@ -474,6 +492,15 @@ const Admin = () => {
               {builtInsProgress && <span className="block mt-1 text-soft">{builtInsProgress}</span>}
             </Banner>
           )}
+          {education && education.count > 0 && (
+            <Banner tone="info" actions={
+              <button type="button" className={btnPrimary} disabled={!!builtInsProgress || saving} onClick={() => { void saveEducation(); }}>Save education</button>}>
+              <b className="text-ink font-medium">One-time step: add your degree and semesters.</b>{' '}
+              Saves "{education.settings.degree}", sets the semester of {education.updates.length} courses
+              {education.adds.length ? `, and adds ${education.adds.map((c) => c.code).join(', ')}` : ''}. You can change any of it under Education.
+              {builtInsProgress && <span className="block mt-1 text-soft">{builtInsProgress}</span>}
+            </Banner>
+          )}
           {status !== 'live' && status !== 'loading' && (
             <Banner>
               Not connected to the database right now, so what you see may be out of date. Saving is disabled until the connection comes back (it retries automatically).
@@ -608,7 +635,8 @@ const Admin = () => {
             ))}
 
             {activeTab === 'courses' && (
-              <CoursesPanel courses={courses} onMove={reorder('courses')}
+              <CoursesPanel courses={courses} settings={settings} onMove={reorder('courses')}
+                onSettings={(changes) => { void run('education', () => updateSettings(changes, settings)); }}
                 onAdd={(c: Course) => {
                   if (!c.code || !c.name) { showNotice({ kind: 'error', text: 'A course needs a code and a name.' }); return Promise.resolve(false); }
                   return run(`course ${c.code}`, () => addCourse(c));

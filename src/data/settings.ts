@@ -19,6 +19,9 @@ export interface SiteSettings {
   /** GitHub profile URL for the header nav. */
   github?: string;
   musicCaption?: string;
+  /** Education: the degree, e.g. "B.S. in Computer Science", and where. */
+  degree?: string;
+  school?: string;
   /** Set once the admin has saved the formerly built-in content to the database. */
   builtInsSaved?: boolean;
 }

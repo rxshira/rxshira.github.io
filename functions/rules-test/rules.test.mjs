@@ -84,6 +84,8 @@ test("site content: shape limits on what the admin can write", async () => {
   await assertFails(setDoc(ref, {settings: "oops"}, {merge: true}));
   await assertFails(setDoc(ref, {settings: {evil: "x"}}, {merge: true}));
   await assertFails(setDoc(ref, {settings: {name: 5}}, {merge: true}));
+  await assertFails(setDoc(ref, {settings: {degree: 5}}, {merge: true}));
+  await assertSucceeds(setDoc(ref, {settings: {degree: "B.S.", school: "A university"}}, {merge: true}));
   await assertFails(setDoc(ref, {settings: {linkedin: "x".repeat(2001)}}, {merge: true}));
   await assertFails(setDoc(ref, {settings: {aboutLinks: "x"}}, {merge: true}));
   await assertFails(setDoc(ref, {projects: Array.from({length: 501}, (_, i) => ({id: String(i)}))}, {merge: true}));
