@@ -1,33 +1,36 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
-import { buildTopics, type TopicName } from '../lib/entries';
-import { CloseX, EntryDetail, SiteHeader } from './common';
+import { buildCourses, buildTopics, type Entry, type SectionName } from '../lib/entries';
+import { CloseX, CourseGroups, EntryDetail, SiteHeader } from './common';
 import { isPlaceholder } from './util';
-import { WORLDS } from './worlds';
-import type { Place, World } from './worlds/world';
+import type { Away, Place, World } from './worlds/world';
 import '../styles/site.css';
 
 /**
  * The homepage: a sky you explore. Sections are places in it and entries are constellations.
  * Where you are lives in the address (/?at=projects&see=<entry>), so the back button, links
- * and reloads all work. The drawing itself is a "world" (see worlds/world.ts).
+ * and reloads all work. The drawing itself is worlds/spiral.ts.
+ *
+ * It stays mounted under the Resume and About pages (`away`), so leaving and coming back are
+ * camera moves rather than page loads. `from` is the page you were on when it first appears.
  */
-const SkyHome = () => {
-  const { work, research, projects, teaching, awards, volunteering } = useData();
+const SkyHome = ({ away, from }: { away: Away | null; from: Away | null }) => {
+  const { work, research, projects, teaching, awards, volunteering, courses } = useData();
   const topics = useMemo(
-    () => buildTopics({ work, research, projects, teaching, awards, volunteering })
-      .map((t) => ({ name: t.name, entries: t.entries.filter((e) => !isPlaceholder(e)) })).filter((t) => t.entries.length > 0),
-    [work, research, projects, teaching, awards, volunteering],
+    () => {
+      const all: { name: SectionName; entries: Entry[]; listed?: boolean }[] = buildTopics({ work, research, projects, teaching, awards, volunteering })
+        .map((t) => ({ name: t.name, entries: t.entries.filter((e) => !isPlaceholder(e)) }));
+      all.push({ name: 'Courses', listed: true, entries: buildCourses(courses, all.flatMap((t) => t.entries.map((e) => e.sky))) });
+      return all.filter((t) => t.entries.length > 0);
+    },
+    [work, research, projects, teaching, awards, volunteering, courses],
   );
   const [query, setQuery] = useSearchParams();
   const navigate = useNavigate();
-  const world = query.get('world') ?? '';
-  const kind = world in WORLDS ? world : Object.keys(WORLDS)[0];
-
-  const cur = topics.flatMap((t) => t.entries).find((e) => e.key === query.get('see'));
-  const topic = topics.find((t) => (cur ? t.entries.includes(cur) : t.name.toLowerCase() === query.get('at')));
-  const place: Place = { topic: topic?.name ?? null, entry: cur?.key ?? null };
+  const cur = away ? undefined : topics.flatMap((t) => (t.listed ? [] : t.entries)).find((e) => e.key === query.get('see'));
+  const topic = away ? undefined : topics.find((t) => (cur ? t.entries.includes(cur) : t.name.toLowerCase() === query.get('at')));
+  const place: Place = { topic: topic?.name ?? null, entry: cur?.key ?? null, away };
 
   const cv = useRef<HTMLCanvasElement>(null);
   const panel = useRef<HTMLElement>(null);
@@ -36,20 +39,19 @@ const SkyHome = () => {
   const [touched, setTouched] = useState(false);
   const [lit, setLit] = useState('');
 
-  const go = (name: TopicName | null, entry: string | null = null) => {
+  const go = (name: SectionName | null, entry: string | null = null) => {
     if (name === place.topic && entry === place.entry) return;
     const next = new URLSearchParams();
-    if (world) next.set('world', world);
     if (name) next.set('at', name.toLowerCase());
     if (entry) next.set('see', entry);
     setQuery(next);
   };
   const back = () => { if (place.entry) go(place.topic); else if (place.topic) go(null); };
-  const open = (key: string) => { const t = topics.find((x) => x.entries.some((e) => e.key === key)); if (t) go(t.name, key); };
+  const open = (key: string) => { const t = topics.find((x) => x.entries.some((e) => e.key === key)); if (t && !t.listed) go(t.name, key); };
 
   // The world is made once per visit; these keep its callbacks current.
-  const now = useRef({ go, back, open, place, topics, navigate });
-  now.current = { go, back, open, place, topics, navigate };
+  const now = useRef({ go, back, open, place, topics, navigate, from });
+  now.current = { go, back, open, place, topics, navigate, from: now.current.from };
 
   // The world keeps the content it was built with, so rebuild it only if the content really changes.
   const content = useMemo(() => JSON.stringify(topics.map((t) => [t.name, t.entries.map((e) => [e.key, e.sky])])), [topics]);
@@ -57,11 +59,14 @@ const SkyHome = () => {
     let gone = false;
     const canvas = cv.current;
     if (!canvas || !now.current.topics.length) return;
-    WORLDS[kind].load().then(({ default: create }) => {
+    // No WebGL: the Resume page has everything.
+    const fallback = () => { if (!gone && !now.current.place.away) void now.current.navigate('/resume', { replace: true }); };
+    import('./worlds/spiral').then(({ default: create }) => {
       if (gone) return;
       live.current = create(canvas, {
         topics: now.current.topics,
         start: now.current.place,
+        from: now.current.from,
         tag: (id) => tags.current.get(id) ?? null,
         covered: () => {
           const r = panel.current?.getBoundingClientRect();
@@ -74,15 +79,15 @@ const SkyHome = () => {
         onBack: () => now.current.back(),
         onTouch: () => setTouched(true),
       });
-      if (!live.current) void now.current.navigate('/resume', { replace: true });
-    }).catch(() => { if (!gone) void now.current.navigate('/resume', { replace: true }); });
+      if (!live.current) fallback();
+    }).catch(fallback);
     return () => { gone = true; live.current?.destroy(); live.current = null; };
-  }, [kind, content]);
+  }, [content]);
 
-  useLayoutEffect(() => { live.current?.go({ topic: place.topic, entry: place.entry }); }, [place.topic, place.entry]);
+  useLayoutEffect(() => { live.current?.go({ topic: place.topic, entry: place.entry, away }); }, [place.topic, place.entry, away]);
   useEffect(() => { live.current?.hover(lit); }, [lit]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') now.current.back(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !now.current.place.away) now.current.back(); };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
@@ -97,8 +102,8 @@ const SkyHome = () => {
   const mouse = matchMedia('(hover: hover)').matches;
 
   return (
-    <div className="site pg-sky">
-      <canvas key={kind} ref={cv} aria-hidden="true" />
+    <div className={`site pg-sky${away ? ` gone to-${away}` : ''}`} aria-hidden={!!away} {...(away ? { inert: '' } : {})}>
+      <canvas ref={cv} aria-hidden="true" />
       <div className="sky-tags">
         {topics.map((t) => (
           <button key={t.name} type="button" className="sky-tag big" {...tag(`topic:${t.name}`)}
@@ -108,13 +113,20 @@ const SkyHome = () => {
           <button key={e.key} type="button" className="sky-tag" {...tag(`entry:${e.key}`)}
             tabIndex={t.name === place.topic ? 0 : -1} aria-hidden={t.name !== place.topic} onClick={() => open(e.key)}>{e.title}</button>
         )))}
-        <button type="button" className="sky-tag" tabIndex={-1} aria-hidden="true" {...tag('about')} onClick={() => { void navigate('/about'); }}>About me</button>
+        <button type="button" className="sky-tag core" tabIndex={-1} aria-hidden="true" {...tag('about')} onClick={() => { void navigate('/about'); }}>About me</button>
       </div>
       <div className="sky-head"><SiteHeader current="sky" /></div>
       {cur && (
         <article ref={panel} key={cur.key} className="sky-panel arrive" aria-label={cur.full}>
           <div className="sky-x"><CloseX onClick={back} /></div>
           <EntryDetail cur={cur} tags newTab />
+        </article>
+      )}
+      {topic?.listed && (
+        <article ref={panel} key={topic.name} className="sky-panel listed arrive" aria-label={topic.name}>
+          <div className="sky-x"><CloseX onClick={back} /></div>
+          <h2>{topic.name}</h2>
+          <div className="thin"><CourseGroups courses={courses} lit={topic.entries.find((e) => lit === `entry:${e.key}`)?.title} /></div>
         </article>
       )}
       <nav className="sky-bar" aria-label="Sections">
@@ -124,12 +136,6 @@ const SkyHome = () => {
         ))}
       </nav>
       {!touched && !place.topic && <p className="sky-tip">{mouse ? 'Drag to look around. Click a section to fly there.' : 'Drag to look around. Tap a section to fly there.'}</p>}
-      {/* Only while choosing between versions. */}
-      <div className="sky-pick">
-        Version:{Object.entries(WORLDS).map(([id, v]) => (
-          <button key={id} type="button" aria-pressed={id === kind} onClick={() => setQuery({ world: id })}>{v.name}</button>
-        ))}
-      </div>
     </div>
   );
 };

@@ -1,6 +1,6 @@
-import { CONSTELLATIONS, type TopicName } from '../../lib/entries';
+import { CONSTELLATIONS, type SectionName } from '../../lib/entries';
 import { reducedMotion } from '../util';
-import { INK, RAD, SIZE, TAU, clamp, createTags, mix, random, sprite, type CreateWorld, type Place, type Tag } from './world';
+import { INK, RAD, SIZE, TAU, clamp, createTags, mix, random, smooth, sprite, type CreateWorld, type Place, type Tag } from './world';
 
 /**
  * Spiral galaxy: you start outside it, every section is one of its arms, and choosing one
@@ -8,11 +8,14 @@ import { INK, RAD, SIZE, TAU, clamp, createTags, mix, random, sprite, type Creat
  *
  * The galaxy is WebGL points on `cv` (haze small in a framebuffer, then stars at full size);
  * the constellations are drawn on a second, 2D canvas laid over it. Both share one camera.
+ * At the core is a black hole: it bends the light of everything behind it, and leads to About.
  */
 type Vec = [number, number, number];
 
 const EDGE = 12.5;
 const CORE = 1.5;
+/** Radius of the black hole's shadow: far too small to see until you have flown into the core. */
+const HOLE = 0.03;
 /** Radius along an arm where its constellations hang. */
 const HANG = 5.6;
 /** A constellation's height, and the cell it sits in, in galaxy units. */
@@ -27,43 +30,80 @@ const blend = (a: Vec, b: Vec, k: number) => unit([mix(a[0], b[0], k), mix(a[1],
 const turn = (a: number, b: number) => ((((b - a) % TAU) + TAU + Math.PI) % TAU) - Math.PI;
 /** Angle of an arm at radius r: a logarithmic spiral. */
 const wind = (base: number, r: number) => base - 1.55 * Math.log(Math.max(r, 0.4) / HANG);
+/** Where an arm starts. Real arms are never evenly spaced. */
+const rootOf = (arm: number, arms: number) => ((arm + 0.17 * Math.sin(arm * 2.4 + 1)) / arms) * TAU;
 const onDisc = (r: number, a: number, y: number): Vec => [r * Math.sin(a), y, r * Math.cos(a)];
 
 const POINTS = `
 attribute vec3 p; attribute vec4 c; attribute vec4 k;
-uniform vec3 eye, R, U, F; uniform vec4 view; uniform vec3 tune; uniform float t, dim, thin; uniform float lit[${MAX_ARMS}];
+uniform vec3 eye, R, U, F; uniform vec4 view, hole; uniform vec3 tune; uniform float t, dim, thin; uniform float lit[${MAX_ARMS}];
 varying vec4 v; varying float dust;
 void main() {
   vec3 d = p - eye; float z = dot(d, F);
-  if (z < .05) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; v = vec4(0.); dust = 0.; return; }
-  gl_Position = vec4((dot(d, R) * view.x + view.y * z) / view.z, (dot(d, U) * view.x - tune.z * z) / view.w, 0., z);
+  if (z < .0004) { gl_Position = vec4(2., 2., 2., 1.); gl_PointSize = 0.; v = vec4(0.); dust = 0.; return; }
+  vec2 s = vec2(dot(d, R), dot(d, U)) * view.x / z + vec2(view.y, -tune.z);
+  if (hole.z > 0. && z > hole.w) { // gravity: what is behind the hole is seen pushed out around it
+    vec2 e = s - hole.xy; float r = length(e) + .001, E = hole.z * sqrt(clamp((z - hole.w) / (hole.w * .6), 0., 1.));
+    s = hole.xy + e / r * (r + sqrt(r * r + 4. * E * E)) * .5;
+  }
+  gl_Position = vec4(s * z / view.zw, 0., z);
   float px = k.w > 1.5 ? k.x * tune.x : k.x * view.x / z * tune.x, a = c.a;
   if (tune.y > .5) a *= smoothstep(.25, 2.6, z) * thin;
-  else { if (k.w < 1.5) { a *= clamp(px / .9, .18, 1.); px = clamp(px, 1.1 * tune.x, 5.5 * tune.x); a *= smoothstep(.1, .7, z); } a *= .8 + .2 * sin(t * (.6 + k.z) + k.z * 40.); }
+  else { if (k.w < 1.5) { a *= clamp(px / .9, .18, 1.); px = clamp(px, 1.1 * tune.x, 5.5 * tune.x); a *= smoothstep(.1, .7, z / (hole.w > 0. ? clamp(hole.w, .004, 1.) : 1.)); } a *= .8 + .2 * sin(t * (.6 + k.z) + k.z * 40.); }
   int arm = int(k.y + .5);
   if (k.w < 1.5) a *= k.y < -.5 ? mix(1., dim, .35) : (dim + lit[arm]);
   dust = k.w > .5 && k.w < 1.5 ? 1. : 0.;
   gl_PointSize = px; v = vec4(c.rgb, a);
 }`;
 const HAZE = `
-precision mediump float; varying vec4 v; varying float dust;
+precision mediump float; varying vec4 v; varying float dust; uniform float grain;
 float n(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
   float d = length(gl_PointCoord - .5) * 2.; float a = max(0., 1. - d); a = a * a * (3. - 2. * a) * v.a;
-  float e = (n(gl_FragCoord.xy + v.rg * 91. + gl_PointCoord) - .5) / 420.;
-  gl_FragColor = dust > .5 ? vec4(0., 0., 0., a + e) : vec4(v.rgb * a + e, 0.);
+  float e = (n(gl_FragCoord.xy + v.rg * 91. + gl_PointCoord) - .5) / 300. * grain; // dither, for 8-bit buffers
+  // Stored small, so that where many overlap near the core such a buffer doesn't fill up.
+  gl_FragColor = dust > .5 ? vec4(0., 0., 0., a * .4 + e) : vec4(v.rgb * a * .55 + e, 0.);
 }`;
 const STAR = `
-precision mediump float; varying vec4 v; varying float dust;
-void main() { float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1., .25, d) * v.a; gl_FragColor = vec4(v.rgb * a, 0.); }`;
+precision mediump float; varying vec4 v; varying float dust; uniform sampler2D s; uniform vec2 res;
+// Dust hides stars as well as haze.
+void main() { float d = length(gl_PointCoord - .5) * 2.; float a = smoothstep(1., .25, d) * v.a * exp(-4.8 * texture2D(s, gl_FragCoord.xy / res).a); gl_FragColor = vec4(v.rgb * a, 0.); }`;
 const QUAD = 'attribute vec2 p; varying vec2 u; void main() { u = p * .5 + .5; gl_Position = vec4(p, 0., 1.); }';
 const MERGE = `
 precision mediump float; varying vec2 u; uniform sampler2D s; uniform float gain;
 float n(vec2 q) { return fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453); }
 void main() {
-  vec4 h = texture2D(s, u); vec3 c = h.rgb * exp(-1.7 * h.a) * gain;
+  vec4 h = texture2D(s, u); vec3 c = h.rgb * exp(-4.6 * h.a) * gain / .55;
   c = c * 1.7 / (1. + .9 * max(c.r, max(c.g, c.b)));
   gl_FragColor = vec4(vec3(.031, .035, .051) + c + (n(gl_FragCoord.xy) - .5) / 200., 1.);
+}`;
+
+/** The hole: a shadow, its ring of trapped light, and a disc of hot gas whose far side is bent up over the top. */
+const WELL = `
+precision highp float;
+uniform vec3 eye, R, U, F; uniform vec4 view; uniform vec3 tune; uniform float t, size, px, show;
+vec4 gas(vec3 X, vec3 dir) {
+  float l = length(X.xz), s = l / size; if (s < 1.5 || s > 5.4) return vec4(0.);
+  float a = atan(X.x, X.z), turn = a - t * 1.6 / (s * sqrt(s));
+  float fade = smoothstep(1.5, 1.95, s) * pow(1. - (s - 1.5) / 3.9, 1.7);
+  float lane = .72 + .16 * sin(s * 11. + 1.6 * sin(turn)) + .12 * sin(s * 23. + 2.2 * sin(turn * 2. + 1.));
+  vec3 c = mix(vec3(1., .8, .84), vec3(1., .3, .56), smoothstep(1.7, 3., s)); c = mix(c, vec3(.55, .43, .9), smoothstep(2.8, 5., s));
+  float beam = 1. - .55 * dot(vec3(X.z, 0., -X.x) / l, dir);
+  return vec4(1. - exp(-c * fade * lane * beam * 1.15), fade * .8);
+}
+void main() {
+  vec2 s = gl_FragCoord.xy / tune.x - view.zw - vec2(view.y, -tune.z);
+  vec3 dir = normalize(F + (s.x * R + s.y * U) / view.x);
+  if (length(eye) < size) { gl_FragColor = vec4(0., 0., 0., 1.); return; }
+  float tc = -dot(eye, dir), side = -eye.y / dir.y; vec3 P = eye + dir * tc; float b = length(P) / size;
+  vec4 front = side > 0. && (tc < 0. || side < tc) ? gas(eye + dir * side, dir) : vec4(0.);
+  if (tc < 0.) { gl_FragColor = front * show; return; }
+  float soft = max(.012, 1. / px), open = smoothstep(1. - soft, 1. + soft, b), x = min(1., 1. / b), bend = min(3., .85 * x / (1. - .8 * x * x));
+  vec3 on = dir * cos(bend) - P / (b * size) * sin(bend); float far = -P.y / on.y;
+  vec4 back = far > 0. ? gas(P + on * far, dir) : vec4(0.);
+  float w = max(.03, .9 / px), ring = exp(-pow((b - 1.03) / w, 2.)), halo = exp(-(b - 1.) * 1.5);
+  vec3 lit = back.rgb + ring * vec3(1., .88, .9) + halo * .16 * vec3(1., .3, .58);
+  gl_FragColor = vec4(front.rgb + (1. - front.a) * open * lit, 1. - (1. - front.a) * open * (1. - back.a)) * show;
 }`;
 
 /** Every point of the galaxy: x y z, r g b a, size arm phase kind (0 star or haze, 1 dust, 2 far star in px). */
@@ -71,20 +111,22 @@ const galaxy = (arms: number, stars: number) => {
   const r = random(4099);
   const bell = () => (r() + r() + r() + r() - 2) * 0.86;
   const near: number[] = [], soft: number[] = [];
-  const put = (to: number[], p: Vec, rgb: number[], a: number, size: number, arm: number, kind = 0) => to.push(...p, rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, a, size, arm, r(), kind);
-  const PINK = [255, 77, 148], BLUE = [130, 150, 215], VIOLET = [176, 120, 220], WARM = [255, 206, 208], WHITE = [241, 241, 238], ICE = [201, 212, 255];
+  const put = (to: number[], p: Vec, rgb: number[], a: number, size: number, arm: number, kind = 0) => to.push(...p, rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, a * (kind ? 1 : might(arm)), size, arm, r(), kind);
+  const PINK = [255, 77, 148], BLUE = [130, 150, 215], VIOLET = [176, 120, 220], WARM = [255, 212, 190], WHITE = [241, 241, 238], ICE = [201, 212, 255];
   const tint = (a: number[], b: number[], k: number) => a.map((v, i) => mix(v, b[i], k));
   const armAt = (arm: number, spread: number, reach = 1): [Vec, number] => {
     const q = CORE * 0.7 + (EDGE - CORE * 0.7) * r() ** 1.25 * reach, wide = (0.3 + 0.075 * q) * spread;
-    const a = wind((arm / arms) * TAU, q) + (bell() * wide) / Math.max(q, 1);
+    const a = wind(rootOf(arm, arms), q) + (bell() * wide) / Math.max(q, 1);
     return [onDisc(q + bell() * 0.25, a, bell() * (0.09 + 0.012 * q)), q];
   };
   // Arms are knotty: most of what is in them gathers round a few hundred clumps.
   const knots = Array.from({ length: arms * 46 }, (_, i) => ({ arm: i % arms, q: CORE + (EDGE - CORE) * r() ** 1.15, off: bell() * 0.8, s: 0.35 + r() * 0.8, pink: r() < 0.3 }));
+  // Some arms are stronger than others, as in M101.
+  const might = (arm: number) => (arm < 0 ? 1 : 0.86 + 0.24 * Math.sin(arm * 2.9 + 0.6));
   const fade = (q: number) => clamp((EDGE - q) / 4.5) ** 1.2 * clamp(0.35 + q / 5);
   const inKnot = (k: typeof knots[number], spread: number): [Vec, number] => {
     const q = Math.max(0.5, k.q + bell() * k.s * spread * 1.5), wide = 0.3 + 0.07 * q;
-    return [onDisc(q, wind((k.arm / arms) * TAU, q) + ((k.off + bell() * k.s * spread) * wide) / Math.max(q, 1), bell() * 0.12), q];
+    return [onDisc(q, wind(rootOf(k.arm, arms), q) + ((k.off + bell() * k.s * spread) * wide) / Math.max(q, 1), bell() * 0.12), q];
   };
   for (let i = 0; i < stars; i++) {
     const pick = r(), big = r() ** 11;
@@ -101,6 +143,11 @@ const galaxy = (arms: number, stars: number) => {
       put(near, [bell() * s * 1.2, bell() * s * 0.5, bell() * s * 1.2], tint(WARM, WHITE, r()), 0.12 + 0.35 * r(), 0.011 + 0.02 * big, -1);
     }
   }
+  // The nuclear cluster: as crowded at every scale, so there are stars all the way down to the hole.
+  for (let i = 0; i < 1500; i++) {
+    const s = 0.08 * 20 ** r(), y = r() * 2 - 1, a = r() * TAU, d = Math.sqrt(1 - y * y);
+    put(near, [s * d * Math.sin(a), s * y * 0.7, s * d * Math.cos(a)], tint(WARM, r() < 0.2 ? ICE : WHITE, r()), 0.25 + 0.5 * r(), s * (0.006 + 0.014 * r() ** 4), -1);
+  }
   for (let i = 0; i < 6500; i++) {
     const y = r() * 2 - 1, a = r() * TAU, s = Math.sqrt(1 - y * y), big = r() ** 9;
     put(near, [400 * s * Math.sin(a), 400 * y, 400 * s * Math.cos(a)], r() < 0.1 ? [255, 194, 218] : r() < 0.3 ? ICE : WHITE, 0.3 + 0.6 * r(), 1.3 + 2 * big, -1, 2);
@@ -115,13 +162,13 @@ const galaxy = (arms: number, stars: number) => {
   // Fine threads of dust along the inside edge of every arm.
   for (let i = 0; i < arms * 1000; i++) {
     const arm = i % arms, q = 1 + r() * EDGE * 0.68, wave = Math.sin(q * 2.3 + arm * 2) * 0.1;
-    put(soft, onDisc(q, wind((arm / arms) * TAU, q) + (0.26 + 0.045 * q + wave + bell() * 0.24) / q, bell() * 0.04), WHITE, 0.03 + 0.06 * r(), 0.08 + 0.24 * r(), -1, 1);
+    put(soft, onDisc(q, wind(rootOf(arm, arms), q) + (0.26 + 0.045 * q + wave + bell() * 0.24) / q, bell() * 0.04), WHITE, 0.03 + 0.06 * r(), 0.08 + 0.24 * r(), -1, 1);
   }
   return { near: new Float32Array(near), soft: new Float32Array(soft) };
 };
 
 interface Figure { key: string; topic: number; x: number; y: number; z: number; stars: Vec[]; lines: number[][] }
-interface Arm { name: TopicName; base: number; at: Vec; /** Where its constellations float while you are outside. */ out: Vec; yaw: number; cols: number; rows: number; figs: Figure[]; path: Vec[]; lit: number; near: number }
+interface Arm { name: SectionName; listed: boolean; /** What its panel covers. */ covered: { right: number; bottom: number }; base: number; at: Vec; /** Where its name sits while you are outside. */ out: Vec; yaw: number; cols: number; rows: number; figs: Figure[]; path: Vec[]; lit: number; near: number }
 const AXES = ['x', 'y', 'z', 'yaw', 'pitch', 'roll', 'far', 'ox', 'oy'] as const;
 type View = Record<typeof AXES[number], number>;
 
@@ -152,12 +199,14 @@ const create: CreateWorld = (cv, opt) => {
       return { p, u: (n: string) => { if (!at.has(n)) at.set(n, gl.getUniformLocation(p, n)); return at.get(n) ?? null; } };
     };
     const buffer = (data: Float32Array) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); return { b, n: data.length / FLOATS }; };
-    const haze = program(POINTS, HAZE), star = program(POINTS, STAR), merge = program(QUAD, MERGE);
-    if (!haze || !star || !merge) return null;
+    const haze = program(POINTS, HAZE), star = program(POINTS, STAR), merge = program(QUAD, MERGE), well = program(QUAD, WELL);
+    if (!haze || !star || !merge || !well) return null;
+    // Half floats where the device can: smooth haze, no dither needed.
+    const half = gl.getExtension('OES_texture_half_float'), fine = !!half && !!gl.getExtension('OES_texture_half_float_linear') && !!gl.getExtension('EXT_color_buffer_half_float');
     const tex = gl.createTexture(), fbo = gl.createFramebuffer();
     gl.bindTexture(gl.TEXTURE_2D, tex);
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-    return { haze, star, merge, near: buffer(cloud.near), soft: buffer(cloud.soft), quad: buffer(new Float32Array([-1, -1, 3, -1, -1, 3])), tex, fbo };
+    return { haze, star, merge, well, near: buffer(cloud.near), soft: buffer(cloud.soft), quad: buffer(new Float32Array([-1, -1, 3, -1, -1, 3])), tex, fbo, kind: fine && half ? half.HALF_FLOAT_OES : gl.UNSIGNED_BYTE };
   }
   gpu = build();
   if (!gpu) return null;
@@ -168,9 +217,9 @@ const create: CreateWorld = (cv, opt) => {
   /* ---- arms and their constellations */
   const r = random(815);
   const arms: Arm[] = opt.topics.map((t, i) => {
-    const base = (i / count) * TAU;
+    const base = rootOf(i, count);
     return {
-      name: t.name, base, at: [0, 0, 0], out: [0, 0, 0], yaw: base - 0.62, cols: 1, rows: 1, lit: 0, near: 0,
+      name: t.name, listed: !!t.listed, covered: { right: 0, bottom: 0 }, base, at: [0, 0, 0], out: [0, 0, 0], yaw: base - 0.62, cols: 1, rows: 1, lit: 0, near: 0,
       path: Array.from({ length: 12 }, (_, j) => { const q = 2.6 + j * 0.75; return onDisc(q, wind(base, q), 0); }),
       figs: t.entries.map((e) => {
         const s = CONSTELLATIONS[e.sky] ?? CONSTELLATIONS.star ?? { stars: [], lines: [] };
@@ -187,18 +236,19 @@ const create: CreateWorld = (cv, opt) => {
   let CELL_H = 1.44;
   let place: Place = { ...opt.start };
   const room = (covered: { right: number; bottom: number }) => {
-    const over = w > 900 ? 118 : 146, under = covered.bottom ? covered.bottom + 12 : w > 900 ? 92 : 150;
+    const over = w > 900 ? 118 : 108, under = covered.bottom ? covered.bottom + 12 : w > 900 ? 92 : 150;
     return { x: (w - covered.right) / 2, y: (over + h - under) / 2, w: Math.max(120, w - covered.right - (w > 900 ? 90 : 24)), h: Math.max(120, h - over - under) };
   };
   /** How far back you stand to see all of an arm's constellations. */
   const reachOf = (a: Arm) => {
-    const free = room({ right: 0, bottom: 0 });
+    const free = room(a.covered);
     return f * Math.max((a.cols * CELL_W) / free.w, (a.rows * CELL_H) / free.h, 2.15 / Math.min(free.w, free.h * 1.2)) + 0.3;
   };
   /** Hang each arm's constellations in rows that suit the window. */
   const hang = () => {
-    const free = room({ right: 0, bottom: 0 });
     for (const a of arms) {
+      if (a.listed && a.name === place.topic) a.covered = opt.covered();
+      const free = room(a.covered);
       const n = a.figs.length;
       let best = 0;
       for (let cols = 1; cols <= n; cols++) {
@@ -211,8 +261,8 @@ const create: CreateWorld = (cv, opt) => {
         g.y = ((a.rows - 1) / 2 - row) * CELL_H + (inRow > 1 ? (col % 2 ? -0.13 : 0.13) : 0);
         g.z = ((i * 2) % 3 - 1) * 0.32;
       });
-      const [x, , z] = onDisc(HANG, a.base, 0), far = w < h ? 8.8 : 7.6;
-      a.out = onDisc(far, wind(a.base, far), 1);
+      const [x, , z] = onDisc(HANG, a.base, 0), far = 7.8;
+      a.out = onDisc(far, wind(a.base, far), 0);
       a.at = [x, 0.95 + Math.sin(-LEVEL) * reachOf(a), z];
     }
   };
@@ -224,14 +274,20 @@ const create: CreateWorld = (cv, opt) => {
     return [R, cross(R, F), F];
   };
 
+  /** A quiet spot on the disc, off to one side of the core. */
+  const onAxis = (yaw: number) => ({ x: -Math.cos(yaw) * 7, y: 0, z: Math.sin(yaw) * 7 });
   const viewOf = (to: Place): View => {
+    // Past the edge of the hole, where there is only black.
+    if (to.away === 'about') return { x: 0, y: 0, z: 0, yaw: goal.yaw, pitch: 9 * RAD, roll: -16 * RAD, far: Math.log(HOLE * 0.3), ox: 0, oy: 0 };
+    // Edge on and leaning, the disc lies just where the Resume page's haze is (see Galaxy.tsx).
+    if (to.away === 'resume') return { ...onAxis(goal.yaw), yaw: goal.yaw, pitch: 5 * RAD, roll: Math.atan2(1.2 * h, 0.42 * w), far: Math.log(8.5), ox: 0.33 * w, oy: 0 };
     const a = armOf(to.topic), g = a?.figs.find((x) => x.key === to.entry);
     if (!a) {
       const tall = w < h, free = room({ right: 0, bottom: 0 }), pitch = (tall ? 56 : 33) * RAD;
-      const far = Math.max((f * EDGE * (tall ? 1.3 : 1.55)) / free.w, (f * EDGE * 2 * Math.sin(pitch) * 1.08) / free.h);
+      const far = Math.max((f * EDGE * (tall ? 1.4 : 1.55)) / free.w, (f * EDGE * 2 * Math.sin(pitch) * 1.08) / free.h);
       return { x: 0, y: 0, z: 0, yaw: goal.yaw, pitch, roll: (tall ? -16 : -11) * RAD, far: Math.log(far), ox: 0, oy: free.y - h / 2 };
     }
-    const free = room(g ? opt.covered() : { right: 0, bottom: 0 }), yaw = goal.yaw + turn(goal.yaw, a.yaw);
+    const free = room(g ? opt.covered() : a.covered), yaw = goal.yaw + turn(goal.yaw, a.yaw);
     const base = { yaw, pitch: LEVEL, roll: 0, ox: free.x - w / 2, oy: free.y - h / 2 };
     if (g) {
       const [R, U, F] = facing(a.yaw, LEVEL), at = a.at.map((v, j) => v + R[j] * g.x + U[j] * g.y + F[j] * g.z);
@@ -245,8 +301,8 @@ const create: CreateWorld = (cv, opt) => {
   const cam = zero(), vel = zero();
   let goal = zero(), base = zero(), pull = 3.4;
   for (const k of AXES) vel[k] = 0;
-  let begun = false, idle = 0, sy = 0, sp = 0, mx = 0, my = 0, nx = 0, ny = 0, shade = 0, inside = 0, open = 0, asked = false;
-  const travel = (to: Place) => { place = { ...to }; base = viewOf(place); goal = { ...base }; sy = sp = 0; idle = 0; pull = 3.4; asked = false; };
+  let gone = opt.from ? 1 : 0, rest = 0, begun = false, idle = 0, sy = 0, sp = 0, mx = 0, my = 0, nx = 0, ny = 0, shade = 0, inside = 0, open = 0, asked = false;
+  const travel = (to: Place) => { const inHole = place.away === 'about' && !to.away; place = { ...to }; if (armOf(to.topic)?.listed) hang(); base = viewOf(place); goal = { ...base }; sy = sp = 0; idle = 0; pull = to.away === 'about' || inHole ? 2.6 : 3.4; asked = false; };
 
   let R: Vec = [1, 0, 0], U: Vec = [0, 1, 0], F: Vec = [0, 0, -1], eye: Vec = [0, 0, 0];
   const project = (p: Vec): [number, number, number] | null => {
@@ -261,13 +317,18 @@ const create: CreateWorld = (cv, opt) => {
     const lit = new Float32Array(MAX_ARMS), some = arms.some((a) => a.lit > 0.01), up = Math.max(0, ...arms.map((a) => a.lit));
     arms.forEach((a, i) => { lit[i % MAX_ARMS] = a.lit * 1.15; });
     const W = cv.width, H = cv.height, hw = Math.max(1, Math.ceil(W / (4 * q))), hh = Math.max(1, Math.ceil(H / (4 * q)));
+    // The black hole on screen: middle (y up), how far it throws light, and how deep it lies.
+    const deep = -dot(eye, F), dist = Math.hypot(...eye), size = (HOLE * f) / Math.sqrt(Math.max(1e-4, dist * dist - HOLE * HOLE));
+    const show = smooth(clamp((size - 3) / 14));
+    const hole = deep > 0.02 && dist > HOLE ? [(-dot(eye, R) * f) / deep + cam.ox, (-dot(eye, U) * f) / deep - cam.oy, Math.min(size * 1.3, h * 4) * show, deep] as const : [0, 0, 0, 0] as const;
     const points = (prog: NonNullable<typeof gpu>['haze'], buf: NonNullable<typeof gpu>['near'], scale: number, soft: number) => {
       gl.useProgram(prog.p); gl.bindBuffer(gl.ARRAY_BUFFER, buf.b);
       for (const [n, size, at] of [['p', 3, 0], ['c', 4, 3], ['k', 4, 7]] as const) { const l = gl.getAttribLocation(prog.p, n); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, FLOATS * 4, at * 4); }
       gl.uniform3f(prog.u('eye'), ...eye); gl.uniform3f(prog.u('R'), ...R); gl.uniform3f(prog.u('U'), ...U); gl.uniform3f(prog.u('F'), ...F);
-      gl.uniform4f(prog.u('view'), f, cam.ox, w / 2, h / 2); gl.uniform3f(prog.u('tune'), scale, soft, cam.oy); gl.uniform1f(prog.u('t'), still ? 0 : t);
+      gl.uniform4f(prog.u('view'), f, cam.ox, w / 2, h / 2); gl.uniform4f(prog.u('hole'), ...hole); gl.uniform3f(prog.u('tune'), scale, soft, cam.oy); gl.uniform1f(prog.u('t'), still ? 0 : t);
       gl.uniform1f(prog.u('thin'), mix(1, 0.36, inside)); // edge on, the disc is many times deeper
       gl.uniform1f(prog.u('dim'), some ? 1 - 0.5 * up : 1); gl.uniform1fv(prog.u('lit[0]'), lit);
+      if (soft) gl.uniform1f(prog.u('grain'), gpu?.kind === gl.UNSIGNED_BYTE ? 1 : 0); else { gl.uniform1i(prog.u('s'), 0); gl.uniform2f(prog.u('res'), W, H); }
       gl.drawArrays(gl.POINTS, 0, buf.n);
     };
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
@@ -278,6 +339,14 @@ const create: CreateWorld = (cv, opt) => {
     const l = gl.getAttribLocation(gpu.merge.p, 'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
     gl.uniform1i(gpu.merge.u('s'), 0); gl.uniform1f(gpu.merge.u('gain'), mix(1, 1.15, inside)); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.enable(gl.BLEND); points(gpu.star, gpu.near, q, 0);
+    if (show <= 0) return;
+    const well = gpu.well;
+    gl.useProgram(well.p); gl.uniform1f(well.u('show'), show);
+    gl.useProgram(well.p); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.bindBuffer(gl.ARRAY_BUFFER, gpu.quad.b);
+    const k = gl.getAttribLocation(well.p, 'p'); gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, 2, gl.FLOAT, false, 0, 0);
+    gl.uniform3f(well.u('eye'), ...eye); gl.uniform3f(well.u('R'), ...R); gl.uniform3f(well.u('U'), ...U); gl.uniform3f(well.u('F'), ...F);
+    gl.uniform4f(well.u('view'), f, cam.ox, w / 2, h / 2); gl.uniform3f(well.u('tune'), q, 0, cam.oy); gl.uniform1f(well.u('t'), still ? 0 : t % 600);
+    gl.uniform1f(well.u('size'), HOLE); gl.uniform1f(well.u('px'), size); gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   const HALO = sprite('241,241,238', true);
 
@@ -291,15 +360,16 @@ const create: CreateWorld = (cv, opt) => {
     c.fillStyle = foot; c.fillRect(0, h - 170, w, 170);
     const tags: Tag[] = [], here = armOf(place.topic);
     spots = [];
-    const edge = place.entry ? w - opt.covered().right - 90 : 1e9; // nothing stray behind the panel
+    const clear = !place.topic && gone < 0.2 && cam.far > goal.far - 0.8; // out of the core, or on the way
+    const listed = !!here?.listed;
+    const edge = place.entry || listed ? w - opt.covered().right - 90 : 1e9; // nothing stray behind the panel
     c.strokeStyle = c.fillStyle = INK; c.lineCap = 'round';
     for (const a of arms) {
       const [aR, aU, aF] = facing(a.yaw, LEVEL), k = a.near, X = blend(R, aR, k), Y = blend(U, aU, k), Z = blend(F, aF, k), mine = a === here;
-      const arrival = Math.exp(base.far), grow = mix(1.45, 1, k), hub = a.out.map((v, j) => mix(v, a.at[j], k)), seen = mine ? 1 : 0.85 * (1 - inside), light = a.lit;
-      let low = -1e9, mid = 0, n = 0;
+      const arrival = Math.exp(base.far), grow = mix(1.45, 1, k), hub = a.out.map((v, j) => mix(v, a.at[j], k)), seen = smooth(clamp(k * 1.7 - 0.5)) * clamp(1 - gone * 2.5); // from outside, only its name
       for (const g of a.figs) {
         const isHot = hot === `entry:${g.key}` || (mine && place.entry === g.key), others = mine && place.entry && place.entry !== g.key;
-        const alpha = seen * (others ? mix(1, 0.14, open) : 1) * (1 + 0.5 * light);
+        const alpha = seen * (others ? mix(1, 0.14, open) : 1) ;
         if (alpha < 0.02) continue;
         const at: Vec = [0, 1, 2].map((j) => hub[j] + (X[j] * g.x + Y[j] * g.y) * grow + Z[j] * g.z * k) as Vec, m = project(at);
         if (!m) continue;
@@ -324,28 +394,29 @@ const create: CreateWorld = (cv, opt) => {
           c.globalAlpha = Math.min(1, alpha * 0.75); c.drawImage(HALO, p[0] - H, p[1] - H, 2 * H, 2 * H);
           c.globalAlpha = Math.min(1, alpha); c.beginPath(); c.arc(p[0], p[1], s, 0, TAU); c.fill();
         });
-        low = Math.max(low, under); mid += m[0]; n++;
         if (mine) {
           spots.push({ id: `entry:${g.key}`, x: m[0], y: m[1], r: px * 0.66 });
-          if (inside > 0.45 && !(others && w <= 900)) tags.push({ id: `entry:${g.key}`, x: m[0], y: under + 9, rank: isHot ? -1 : 10 + Math.hypot(m[0] - w / 2, m[1] - h / 2) });
+          if (inside > 0.45 && !((others || listed) && w <= 900)) tags.push({ id: `entry:${g.key}`, x: m[0], y: under + 9, rank: isHot ? -1 : 10 + Math.hypot(m[0] - w / 2, m[1] - h / 2) });
         }
       }
-      if (!place.topic && n) tags.push({ id: `topic:${a.name}`, x: mid / n, y: low + 5, rank: hot === `topic:${a.name}` ? -1 : 0 });
+      const name = clear ? project(a.out) : null;
+      if (name) tags.push({ id: `topic:${a.name}`, x: name[0], y: name[1] - 18, slide: true, rank: hot === `topic:${a.name}` ? -1 : 0 });
     }
     c.globalAlpha = 1;
-    if (!place.topic) { const m = project([0, 0, 0]); if (m) { spots.push({ id: 'about', x: m[0], y: m[1], r: (0.85 * f) / m[2] }); tags.push({ id: 'about', x: m[0], y: m[1] + (0.75 * f) / m[2], rank: 500 }); } }
+    if (clear) { const m = project([0, 0, 0]); if (m) { spots.push({ id: 'about', x: m[0], y: m[1], r: (0.85 * f) / m[2] }); tags.push({ id: 'about', x: m[0], y: m[1] + (0.95 * f) / m[2], rank: 500 }); } }
     placeTags(begun ? tags : [], hot || told, w, h);
   };
 
   const draw = (t: number, dt: number) => {
     if (!w || !begun) return;
-    const home = !place.topic;
+    const away = place.away, home = !place.topic && !away;
     if (!still) {
       if (!drag) { goal.yaw += sy * dt; goal.pitch += sp * dt; sy *= Math.exp(-dt * 2.8); sp *= Math.exp(-dt * 2.8); }
       idle += dt;
-      if (home && !hot && !told && !drag) goal.yaw += 0.035 * clamp(idle / 2) * dt;
+      // Turning this way, the arms trail, as they do in real spirals.
+      if (home && !hot && !told && !drag) goal.yaw -= 0.035 * clamp(idle / 2) * dt;
     }
-    if (home) goal.pitch = clamp(goal.pitch, 6 * RAD, 84 * RAD);
+    if (away) { goal.yaw = base.yaw; goal.pitch = base.pitch; } else if (home) goal.pitch = clamp(goal.pitch, 6 * RAD, 84 * RAD);
     else { goal.yaw = clamp(goal.yaw, base.yaw - 1.15, base.yaw + 1.15); goal.pitch = clamp(goal.pitch, -30 * RAD, 48 * RAD); }
     const ease = (rate: number) => (still ? 1 : 1 - Math.exp(-dt * rate));
     for (const k of AXES) {
@@ -353,14 +424,15 @@ const create: CreateWorld = (cv, opt) => {
       const e = Math.exp(-pull * dt), off = cam[k] - goal[k], go = (vel[k] + pull * off) * dt;
       cam[k] = goal[k] + (off + go) * e; vel[k] = (vel[k] - pull * go) * e;
     }
+    gone += ((away ? 1 : 0) - gone) * ease(away ? 9 : 1.7);
     mx += (nx - mx) * ease(3); my += (ny - my) * ease(3);
-    inside += ((home ? 0 : 1) - inside) * ease(2.6); open += ((place.entry ? 1 : 0) - open) * ease(4); shade += ((place.entry ? 1 : 0) - shade) * ease(4);
+    inside += ((place.topic ? 1 : 0) - inside) * ease(2.6); open += ((place.entry ? 1 : 0) - open) * ease(4); shade += ((place.entry || armOf(place.topic)?.listed ? 1 : 0) - shade) * ease(4);
     for (const a of arms) {
       const id = `topic:${a.name}`;
       a.lit += ((home && (hot === id || told === id) ? 1 : 0) - a.lit) * ease(7);
       a.near += ((a.name === place.topic ? 1 : 0) - a.near) * ease(2.6);
     }
-    const yaw = cam.yaw + mx * (still ? 0 : mix(0.07, 0.12, inside)), pitch = cam.pitch + my * (still ? 0 : 0.06), far = Math.exp(cam.far);
+    const yaw = cam.yaw + mx * (still || away ? 0 : mix(0.07, 0.12, inside)), pitch = cam.pitch + my * (still || away ? 0 : 0.06), far = Math.exp(cam.far);
     [R, U, F] = facing(yaw, pitch);
     if (cam.roll) { const cr = Math.cos(cam.roll), sr = Math.sin(cam.roll), X = R, Y = U; R = X.map((v, i) => v * cr + Y[i] * sr) as Vec; U = Y.map((v, i) => v * cr - X[i] * sr) as Vec; }
     eye = [cam.x - F[0] * far, cam.y - F[1] * far, cam.z - F[2] * far];
@@ -428,24 +500,35 @@ const create: CreateWorld = (cv, opt) => {
     for (const x of [cv, top]) { x.width = Math.round(w * q); x.height = Math.round(h * q); }
     if (gpu) {
       gl.bindTexture(gl.TEXTURE_2D, gpu.tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, Math.max(1, Math.ceil(cv.width / (4 * q))), Math.max(1, Math.ceil(cv.height / (4 * q))), 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gpu.tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, Math.max(1, Math.ceil(cv.width / (4 * q))), Math.max(1, Math.ceil(cv.height / (4 * q))), 0, gl.RGBA, gpu.kind, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gpu.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gpu.tex, 0);
+      if (gpu.kind !== gl.UNSIGNED_BYTE && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        gpu.kind = gl.UNSIGNED_BYTE;
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, Math.max(1, Math.ceil(cv.width / (4 * q))), Math.max(1, Math.ceil(cv.height / (4 * q))), 0, gl.RGBA, gpu.kind, null);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     hang();
     const { yaw, pitch } = goal;
     travel(place);
     if (begun) { goal.yaw = yaw; goal.pitch = pitch; for (const k of AXES) if (k !== 'yaw' && k !== 'pitch') { cam[k] = goal[k]; vel[k] = 0; } } else {
       begun = true; Object.assign(cam, goal);
-      if (place.topic) { inside = 1; for (const a of arms) a.near = a.name === place.topic ? 1 : 0; if (place.entry) open = shade = 1; }
+      if (opt.from && !still) { Object.assign(cam, viewOf({ topic: null, entry: null, away: opt.from })); cam.yaw = goal.yaw; } else      if (place.topic) { inside = 1; for (const a of arms) a.near = a.name === place.topic ? 1 : 0; if (place.entry) open = shade = 1; }
       // Arrive from far out, turning.
-      else if (!still) { cam.far += 1.15; cam.yaw -= 0.9; cam.pitch += 0.35; pull = 1.9; }
+      else if (!still) { cam.far += 1.15; cam.yaw += 0.9; cam.pitch += 0.35; pull = 1.9; }
     }
     draw(performance.now() / 1000, 0);
   }
 
   let raf = 0, prev = 0;
-  const frame = (ms: number) => { const t = ms / 1000; draw(t, clamp(t - prev, 0, 0.05)); prev = t; raf = requestAnimationFrame(frame); };
-  const wake = () => { cancelAnimationFrame(raf); if (!still && !document.hidden) raf = requestAnimationFrame(frame); };
+  const frame = (ms: number) => {
+    const t = ms / 1000; draw(t, clamp(t - prev, 0, 0.12)); prev = t;
+    // On another page: stop as soon as the fade in site.css is over. Frames drawn while hidden
+    // aren't paced by the screen, so they pile up and stall the way back.
+    if (place.away && t > rest) { raf = 0; return; }
+    raf = requestAnimationFrame(frame);
+  };
+  const wake = () => { cancelAnimationFrame(raf); raf = 0; prev = performance.now() / 1000; if (!still && !document.hidden) raf = requestAnimationFrame(frame); };
   const hands: [string, (e: never) => void, AddEventListenerOptions?][] = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up], ['pointerleave', leave], ['wheel', wheel, { passive: false }], ['webglcontextlost', lost], ['webglcontextrestored', found]];
   for (const [n, fn, o] of hands) cv.addEventListener(n, fn as EventListener, o);
   document.addEventListener('visibilitychange', wake);
@@ -454,13 +537,13 @@ const create: CreateWorld = (cv, opt) => {
   wake();
 
   return {
-    go: (to) => { if (to.topic === place.topic && to.entry === place.entry) return; hot = ''; if (!begun) { place = { ...to }; return; } travel(to); redraw(); },
+    go: (to) => { if (to.topic === place.topic && to.entry === place.entry && to.away === place.away) return; hot = ''; rest = performance.now() / 1000 + (to.away === 'about' ? 1.75 : 1.15); if (!begun) { place = { ...to }; return; } travel(to); redraw(); if (!raf) wake(); },
     hover: (id) => { told = id; redraw(); },
     destroy: () => {
       cancelAnimationFrame(raf); ro.disconnect(); document.removeEventListener('visibilitychange', wake);
       for (const [n, fn] of hands) cv.removeEventListener(n, fn as EventListener);
       top.remove();
-      if (gpu) { for (const p of [gpu.haze, gpu.star, gpu.merge]) gl.deleteProgram(p.p); for (const b of [gpu.near, gpu.soft, gpu.quad]) gl.deleteBuffer(b.b); gl.deleteTexture(gpu.tex); gl.deleteFramebuffer(gpu.fbo); gpu = null; }
+      if (gpu) { for (const p of [gpu.haze, gpu.star, gpu.merge, gpu.well]) gl.deleteProgram(p.p); for (const b of [gpu.near, gpu.soft, gpu.quad]) gl.deleteBuffer(b.b); gl.deleteTexture(gpu.tex); gl.deleteFramebuffer(gpu.fbo); gpu = null; }
     },
   };
 };

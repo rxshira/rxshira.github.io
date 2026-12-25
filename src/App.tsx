@@ -1,9 +1,10 @@
-import { useEffect, lazy, Suspense } from 'react';
-import { HashRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { useEffect, useRef, useState, lazy, Suspense } from 'react';
+import { HashRouter as Router, type Location, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import MeteorCursor from './components/MeteorCursor';
 import ErrorBoundary from './components/ErrorBoundary';
 import ResumePage from './site/ResumePage';
 import SkyHome from './site/SkyHome';
+import { reducedMotion } from './site/util';
 // About is a few KB and shares everything else with the homepage; bundling it saves a
 // round trip before its photo (the LCP element) can even be discovered.
 import AboutPage from './site/AboutPage';
@@ -22,18 +23,42 @@ const showCursorTrail =
   typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
   !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-const ScrollToTop = () => {
-  const { pathname } = useLocation();
+type Zone = 'sky' | 'resume' | 'about' | 'other';
+const zoneOf = ({ pathname: p }: Location): Zone =>
+  p === '/' ? 'sky' : p === '/about' ? 'about' : /^\/(resume|projects|research|work)$/.test(p) ? 'resume' : 'other';
+
+/**
+ * The page on screen trails the address a little, so the old one can fade out and the sky's
+ * camera can make its move (see SkyHome) before the new one fades in.
+ */
+const useShown = (location: Location) => {
+  const [shown, setShown] = useState(location);
+  const from = zoneOf(shown), to = zoneOf(location);
+  const cut = from === to || from === 'other' || to === 'other';
   useEffect(() => {
-    window.scrollTo(0, 0);
-  }, [pathname]);
-  return null;
+    if (shown === location) return;
+    const arrive = () => { setShown(location); if (shown.pathname !== location.pathname) window.scrollTo(0, 0); };
+    if (cut || reducedMotion()) { arrive(); return; }
+    const id = window.setTimeout(arrive, from !== 'sky' ? 260 : to === 'about' ? 1250 : 620);
+    return () => window.clearTimeout(id);
+  }, [location, shown, cut, from, to]);
+  return { shown: cut ? location : shown, leaving: !cut };
 };
 
 const AppContent = () => {
   const location = useLocation();
   const isCarpool = location.pathname.startsWith('/carpool');
-  const isAdmin = location.pathname.startsWith('/admin');
+  const { shown, leaving } = useShown(location);
+  const zone = zoneOf(location), page = zoneOf(shown);
+  // The sky is built on the first visit to it, then kept while you are on its neighbours.
+  const [sky, setSky] = useState(zone === 'sky');
+  const before = useRef<Zone>(zone);
+  const from = useRef<'resume' | 'about' | null>(null);
+  if (zone === 'sky' && !sky) { from.current = before.current === 'resume' || before.current === 'about' ? before.current : null; setSky(true); }
+  if (zone === 'other' && sky) setSky(false);
+  useEffect(() => { before.current = zone; }, [zone]);
+  // On a neighbour, fetch the galaxy ahead of time.
+  useEffect(() => { if (zone === 'resume' || zone === 'about') void import('./site/worlds/spiral'); }, [zone]);
 
   // Hard isolation for carpool routes to prevent DOM conflicts with main site effects
   if (isCarpool) {
@@ -51,15 +76,19 @@ const AppContent = () => {
   }
 
   return (
-    <div className="min-h-screen bg-night text-ink font-grotesk antialiased relative isolate overflow-x-hidden">
-      {!isAdmin && location.pathname !== '/' && <Galaxy />}
+    <div className="min-h-screen bg-night text-ink font-grotesk antialiased relative isolate overflow-x-clip">
       {showCursorTrail && <MeteorCursor />}
 
+      {sky && zone !== 'other' && <SkyHome away={zone === 'sky' ? null : zone} from={from.current} />}
+
+      <div key={page} className={`page is-${page}${leaving ? ' leaving' : ''}`}>
+      {page !== 'sky' && !shown.pathname.startsWith('/admin') && <Galaxy haze={page !== 'about'} />}
       {/* Keyed by path so navigating away from a broken page clears the error. */}
-      <ErrorBoundary key={location.pathname}>
+      <ErrorBoundary key={shown.pathname}>
       <Suspense fallback={<div className="min-h-screen" />}>
-      <Routes>
-        <Route path="/" element={<SkyHome />} />
+      <Routes location={shown}>
+        {/* The sky itself is above, so it can outlast this. */}
+        <Route path="/" element={null} />
         <Route path="/resume" element={<ResumePage key="resume" />} />
         <Route path="/about" element={<AboutPage />} />
         {/* Old deep links: the Resume page with that topic's "See more" list open. */}
@@ -75,6 +104,7 @@ const AppContent = () => {
       </Routes>
       </Suspense>
       </ErrorBoundary>
+      </div>
     </div>
   );
 };
@@ -82,7 +112,6 @@ const AppContent = () => {
 function App() {
   return (
     <Router>
-      <ScrollToTop />
       <AppContent />
     </Router>
   );

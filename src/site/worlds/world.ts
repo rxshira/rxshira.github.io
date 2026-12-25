@@ -1,26 +1,38 @@
-import type { Entry, TopicName } from '../../lib/entries';
+import type { Entry, SectionName } from '../../lib/entries';
 
 /**
- * A "world" is one way of drawing the sky that is the homepage. SkyHome owns everything
- * else (header, names, detail panel, the address bar), so worlds can be swapped freely.
+ * What SkyHome and the galaxy (spiral.ts) agree on. SkyHome owns the header, names, detail
+ * panel and address bar; the galaxy owns the drawing, the camera and the hands on it.
  */
 export interface Place {
   /** null = the whole sky. */
-  topic: TopicName | null;
+  topic: SectionName | null;
   /** Key of the open entry; its topic is always set too. */
   entry: string | null;
+  /** Another page is open: the camera heads for it, then the galaxy rests until you are back. */
+  away: Away | null;
 }
 
-export interface WorldTopic { name: TopicName; entries: Entry[] }
+/** resume: the disc swings round to become that page's haze. about: into the black hole. */
+export type Away = 'resume' | 'about';
+
+export interface WorldTopic {
+  name: SectionName;
+  entries: Entry[];
+  /** Everything in it is listed in the panel as soon as you arrive; its constellations don't open. */
+  listed?: boolean;
+}
 
 export interface WorldOptions {
   topics: WorldTopic[];
   start: Place;
+  /** The page you are coming from, if the galaxy starts after one. */
+  from: Away | null;
   /** The DOM name tag for `topic:<name>`, `entry:<key>` or `about`. The world moves it (see placeTags). */
   tag: (id: string) => HTMLElement | null;
   /** Part of the window hidden by the open detail panel, in px. Keep the open constellation clear of it. */
   covered: () => { right: number; bottom: number };
-  onTopic: (name: TopicName) => void;
+  onTopic: (name: SectionName) => void;
   onEntry: (key: string) => void;
   onAbout: () => void;
   /** Zoomed or clicked out of a topic. */
@@ -57,6 +69,8 @@ export interface Tag {
   y: number;
   /** Lower wins when two tags would overlap; below 0 always shows. */
   rank: number;
+  /** Rather than hide when it would overlap another, move up or down just enough. */
+  slide?: boolean;
 }
 
 /** Moves the name tags. Tags left out are hidden; ones that would overlap or leave the window are too. */
@@ -70,6 +84,10 @@ export const createTags = (ids: string[], find: (id: string) => HTMLElement | nu
       const [tw, th] = size.get(g.id) ?? [el.offsetWidth, el.offsetHeight];
       if (tw) size.set(g.id, [tw, th]);
       const x = clamp(g.x - tw / 2, 6, Math.max(6, w - tw - 6));
+      if (g.slide) for (let i = 0; i < 3; i++) {
+        const k = kept.find((o) => x < o[1] && x + tw > o[0] && g.y < o[3] && g.y + th > o[2]);
+        if (k) g.y = g.y + th / 2 < (k[2] + k[3]) / 2 ? k[2] - th : k[3];
+      }
       if (Math.abs(x - (g.x - tw / 2)) > tw * 0.6 || g.y < 0 || g.y + th > h) continue;
       if (g.rank >= 0 && kept.some((k) => x < k[1] && x + tw > k[0] && g.y < k[3] && g.y + th > k[2])) continue;
       kept.push([x, x + tw, g.y, g.y + th]);

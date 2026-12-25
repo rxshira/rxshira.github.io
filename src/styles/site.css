@@ -79,9 +79,30 @@
 .sky-tag.big{font-size:clamp(20px,2.7vh,26px);font-weight:600;letter-spacing:-.025em;color:#F1F1EE}.sky-tag:hover,.sky-tag.hot{color:#FFFFFF}
 .sky-head{position:absolute;z-index:2;top:0;left:0;right:0;padding:clamp(16px,3.4vh,32px) clamp(20px,5vw,64px);pointer-events:none;background:linear-gradient(rgba(8,9,13,.72),rgba(8,9,13,0))}.sky-head a,.sky-head h1{pointer-events:auto}
 .sky-bar{position:absolute;z-index:2;left:0;right:0;bottom:0;display:flex;gap:4px;justify-content:safe center;overflow-x:auto;scrollbar-width:none;padding:10px clamp(12px,5vw,64px) max(14px,env(safe-area-inset-bottom))}
-.sky-bar button,.sky-pick button{flex:0 0 auto;min-height:44px;padding:0 14px;appearance:none;border:0;border-radius:8px;background:none;font:inherit;font-size:16px;color:#C3C5CD;cursor:pointer;transition:color .2s,background .2s}.sky-bar button:hover{color:#FFFFFF}.sky-bar button[aria-pressed=true]{color:#FFFFFF;font-weight:600;background:rgba(241,241,238,.12)}
+.sky-bar button{flex:0 0 auto;min-height:44px;padding:0 14px;appearance:none;border:0;border-radius:8px;background:none;font:inherit;font-size:16px;color:#C3C5CD;cursor:pointer;transition:color .2s,background .2s}.sky-bar button:hover{color:#FFFFFF}.sky-bar button[aria-pressed=true]{color:#FFFFFF;font-weight:600;background:rgba(241,241,238,.12)}
 .sky-panel{position:absolute;z-index:3;top:clamp(110px,17vh,150px);right:clamp(20px,5vw,64px);bottom:84px;width:min(460px,38vw);display:flex;flex-direction:column}
 .sky-x{position:absolute;z-index:1;top:-6px;right:0}.sky-panel h2{padding-right:56px}
 .sky-tip{position:absolute;z-index:1;left:0;right:0;bottom:74px;margin:0;text-align:center;font-size:16px;color:#C3C5CD;text-shadow:0 0 8px #08090D;pointer-events:none}
-.sky-pick{position:absolute;z-index:4;right:clamp(20px,5vw,64px);top:clamp(92px,14vh,124px);display:flex;align-items:center;font-size:14px;color:#AEB0B8}.sky-pick button{min-height:36px;padding:0 8px;font-size:14px}.sky-pick button[aria-pressed=true]{color:#FFFFFF;text-decoration:underline;text-underline-offset:.25em}.pg-sky:has(.sky-panel) .sky-pick{display:none}
-@media (max-width:900px){.sky-panel{top:auto;left:0;right:0;bottom:0;width:auto;height:56vh;padding:18px 20px;background:#0C0D11;border-top:1px solid #3F424E;border-radius:14px 14px 0 0}.sky-x{top:12px;right:16px}.sky-pick{top:112px;left:12px;right:0}.sky-tag{max-width:168px}.sky-head{padding:16px 20px}.sky-head nav{font-size:15px!important;column-gap:14px!important}.sky-bar{justify-content:flex-start}}
+@media (max-width:900px){.sky-panel{top:auto;left:0;right:0;bottom:0;width:auto;height:56vh;padding:18px 20px;background:#0C0D11;border-top:1px solid #3F424E;border-radius:14px 14px 0 0}.sky-x{top:12px;right:16px}.sky-tag{max-width:168px}.sky-head{padding:16px 20px}.sky-head nav{font-size:15px!important;column-gap:14px!important}.sky-bar{justify-content:flex-start}}
+
+/* Courses, all at once by department */
+.course-groups{columns:var(--course-cols,3) 190px;column-gap:clamp(22px,2.2vw,44px)}.course-groups section{break-inside:avoid;padding-bottom:20px}
+.course-groups .big{column-span:all}.course-groups .big ul{columns:var(--course-cols,3) 190px;column-gap:clamp(22px,2.2vw,44px)}.course-groups li{break-inside:avoid}
+.course-groups h3{margin:0 0 5px;font-size:17px;font-weight:600;line-height:1.25;letter-spacing:-.015em;color:#F1F1EE;transition:color .2s}.course-groups .lit h3{color:#FF8FBC}
+.course-groups ul{list-style:none;margin:0;padding:0}.course-groups li{display:flex;gap:10px;padding:2.5px 0;font-size:15px;line-height:1.32;color:#C3C5CD}
+.course-groups li span:first-child,.course-groups i{color:#8B8F9C;font-style:normal}.course-groups li span:first-child{flex:0 0 3.7em;font-variant-numeric:tabular-nums}
+.pg-resume .all-courses{grid-column:1/-1}.pg-resume .folded{--course-cols:2}
+.sky-panel.listed{width:min(620px,48vw);--course-cols:2}.sky-panel.listed h2{margin:0 0 18px;font-size:clamp(26px,3.6vh,34px);font-weight:600;line-height:1.1;letter-spacing:-.03em}.sky-panel.listed .thin{flex:1 1 0;min-height:0;overflow-y:auto}
+.sky-tag.core{font-size:17px;font-weight:600;color:#FFFFFF}
+@media (min-width:1200px){.pg-resume .shell{height:auto;min-height:100vh}.pg-resume .sky{position:sticky!important;top:20px;align-self:start;height:calc(100vh - clamp(140px,23vh,190px));min-height:380px}}
+@media (max-width:900px){.sky-panel.listed{width:auto}}
+
+/* ---------------------------------------------------------------- Moving between the sky and its pages (see App) */
+.page{position:relative;z-index:1;isolation:isolate}
+.page.is-resume,.page.is-about{animation:page-in .55s ease-out backwards}.page.is-sky{display:none}
+.page.is-about{animation:page-surface .8s cubic-bezier(.2,.7,.2,1) backwards}
+.page.leaving{opacity:0;animation:none;transition:opacity .26s ease-in;pointer-events:none}
+@keyframes page-in{from{opacity:0}}@keyframes page-surface{from{opacity:0;transform:scale(.965)}}
+.pg-sky{transition:opacity .3s}.pg-sky.gone{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s .65s,visibility 0s 1.2s}.pg-sky.to-about{transition:opacity .4s 1.3s,visibility 0s 1.8s}
+.sky-bar,.sky-tip,.sky-head{transition:opacity .5s .55s}.gone .sky-bar,.gone .sky-tip,.gone .sky-head{transition:opacity .3s}.gone .sky-bar,.gone .sky-tip,.to-about .sky-head{opacity:0}
+@media (prefers-reduced-motion:reduce){.page,.page.is-about{animation:none!important}.page.leaving,.pg-sky,.pg-sky.gone{transition:none!important}}

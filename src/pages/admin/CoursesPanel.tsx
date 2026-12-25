@@ -29,7 +29,7 @@ export const CoursesPanel = ({ courses, onAdd, onUpdate, onDelete, onMove }: {
   return (
     <div className="space-y-6">
       <PageHead title="Courses">Coursework you've taken. Each edit saves when you leave the field.</PageHead>
-      <Banner tone="info">Shown on the About page, under Links, in this order.</Banner>
+      <Banner tone="info">Shown on the Resume page and in the sky's Courses arm, grouped by category, in this order.</Banner>
 
       <form className="grid gap-2 sm:grid-cols-[7rem_minmax(0,2fr)_minmax(0,1fr)_auto_auto] items-center"
         onSubmit={(e) => { e.preventDefault(); void add(); }}>

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { buildTopics, type Entry, type Topic, type TopicName } from '../lib/entries';
-import { CloseX, EntryButton, EntryDetail, SiteHeader, StarIcon } from './common';
+import { CloseX, CourseGroups, EntryButton, EntryDetail, SiteHeader, StarIcon } from './common';
 import { S, entrySel, isPlaceholder, reducedMotion, useAim, usePointerMoved, useSky } from './util';
 import '../styles/site.css';
 
@@ -32,7 +32,7 @@ const clean = (t: Topic): Topic => {
 
 /** The main page: six topic groups on the left, the constellation sky and panels on the right. */
 const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) => {
-  const { work, research, projects, teaching, awards, volunteering } = useData();
+  const { work, research, projects, teaching, awards, volunteering, courses } = useData();
   const topics = useMemo(
     () => buildTopics({ work, research, projects, teaching, awards, volunteering }).map(clean).filter((t) => t.entries.length > 0),
     [work, research, projects, teaching, awards, volunteering],
@@ -160,6 +160,12 @@ const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) 
                 )}
               </section>
             ))}
+            {courses.length > 0 && (
+              <section className="group all-courses">
+                <h2>Courses</h2>
+                <CourseGroups courses={courses} />
+              </section>
+            )}
           </div>
           <div ref={stage} className={focus ? 'sky open' : 'sky'} style={S.stage}>
             <canvas ref={cv} aria-hidden="true" style={S.canvas} />

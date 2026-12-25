@@ -12,7 +12,7 @@ const paragraphs = (text: string | undefined) =>
 
 /** The About page: text and photo, a Links list, and the sky (Taurus until a link is picked). */
 const AboutPage = () => {
-  const { settings, courses } = useData();
+  const { settings } = useData();
   const links = useMemo(() => buildAboutLinks(settings).filter((e) => !isPlaceholder(e)), [settings]);
   const aboutText = aboutTextOf(settings);
   const text = useMemo(() => paragraphs(aboutText), [aboutText]);
@@ -66,19 +66,6 @@ const AboutPage = () => {
                   onExpand={() => { if (open && ui.sel === x.key) close(); else show(x.key, true); }} />
               ))}
             </>}
-            {courses.length > 0 && (
-              <section aria-label="Coursework" className="courses" style={{ marginTop: links.length ? 'clamp(18px, 3.4vh, 34px)' : 0 }}>
-                <h2 style={{ margin: '0 0 10px', fontSize: 'var(--th)', fontWeight: 600, lineHeight: 1.1, letterSpacing: '-0.025em' }}>Coursework</h2>
-                <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
-                  {courses.map((c, i) => (
-                    <li key={`${i}:${c.code}`} style={{ display: 'flex', gap: 12, fontSize: 15, lineHeight: 1.35, padding: '3px 0' }}>
-                      <span style={{ color: '#8B8F9C', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', flex: '0 0 auto', minWidth: '4.6em' }}>{c.code}</span>
-                      <span style={{ color: '#C3C5CD' }}>{c.name}{c.graduate && <span style={{ color: '#8B8F9C' }}> · grad</span>}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            )}
           </div>
           <div ref={stage} className={open ? 'sky open' : 'sky'} style={S.stage}>
             <canvas ref={cv} aria-hidden="true" style={S.canvas} />

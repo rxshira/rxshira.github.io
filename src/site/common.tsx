@@ -1,7 +1,8 @@
 import type { CSSProperties, FocusEvent, PointerEvent as RPointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useData } from '../context/DataContext';
-import type { Entry } from '../lib/entries';
+import type { Course } from '../data/courses';
+import { groupCourses, type Entry } from '../lib/entries';
 import { safeHref, safeImageSrc, safeMailto } from '../lib/safeUrl';
 import { S } from './util';
 
@@ -73,6 +74,22 @@ export const SiteHeader = ({ current }: { current: 'sky' | 'resume' | 'about' })
     </header>
   );
 };
+
+/** Every course at once, by department: in the sky's Courses arm and on the Resume page. */
+export const CourseGroups = ({ courses, lit }: { courses: Course[]; lit?: string }) => (
+  <div className="course-groups">
+    {groupCourses(courses).map(([name, list]) => (
+      <section key={name} className={`${list.length > 6 ? 'big' : ''}${lit === name ? ' lit' : ''}`} data-group={name}>
+        <h3>{name}</h3>
+        <ul>
+          {list.map((c, i) => (
+            <li key={`${i}:${c.code}`}><span>{c.code}</span><span>{c.name}{c.graduate && <i> · grad</i>}</span></li>
+          ))}
+        </ul>
+      </section>
+    ))}
+  </div>
+);
 
 /** The opened entry: heading, org, body, facts, photos, tags, link, and (About) the Spotify player. */
 export const EntryDetail = ({ cur, tags, newTab }: { cur: Entry; tags: boolean; newTab: boolean }) => (

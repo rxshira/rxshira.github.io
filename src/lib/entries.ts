@@ -15,6 +15,7 @@ import type { Project } from '../data/projects';
 import type { Award } from '../data/awards';
 import type { Volunteering } from '../data/volunteering';
 import type { Teaching } from '../data/teaching';
+import type { Course } from '../data/courses';
 import type { SiteSettings } from '../data/settings';
 import { safeHref, safeImageSrc, safeSpotifyEmbed } from './safeUrl';
 
@@ -60,19 +61,22 @@ export const SKY_NAMES = Object.keys(CONSTELLATIONS);
 
 export const TOPICS = ['Experience', 'Research', 'Projects', 'Teaching', 'Honors', 'Leadership'] as const;
 export type TopicName = typeof TOPICS[number];
+/** The homepage sky also has an arm for courses. */
+export type SectionName = TopicName | 'Courses';
 
 /** Which stored list an entry came from, so the admin can find it again. */
 export type EntrySource =
   | { list: 'work' | 'research' | 'projects'; id: string }
   | { list: 'teaching' | 'volunteering'; id: string }
   | { list: 'awards'; id: string }
-  | { list: 'aboutLinks'; index: number };
+  | { list: 'aboutLinks'; index: number }
+  | { list: 'courses'; department: string };
 
 /** What the public pages render. */
 export interface Entry {
   /** Unique across the page; use it for selection and React keys. */
   key: string;
-  topic: TopicName | 'Links';
+  topic: SectionName | 'Links';
   /** Short name in lists. */
   title: string;
   /** Hover headline. */
@@ -127,10 +131,14 @@ const hash = (s: string) => {
   return h >>> 0;
 };
 
+/** Never handed out automatically: these came later, and a longer list would reshuffle everyone's picks. */
+const BY_NAME_ONLY = new Set(['sigma']);
+const AUTO_SKIES = SKY_NAMES.filter((n) => !BY_NAME_ONLY.has(n));
+
 /** A constellation for an item with none set: stable, and avoids ones already used. */
 const pickSky = (seed: string, used: Set<string>) => {
-  const free = SKY_NAMES.filter((n) => !used.has(n));
-  const pool = free.length ? free : SKY_NAMES;
+  const free = AUTO_SKIES.filter((n) => !used.has(n));
+  const pool = free.length ? free : AUTO_SKIES;
   return pool[hash(seed) % pool.length];
 };
 
@@ -280,6 +288,33 @@ export const buildTopics = (c: ContentLists, suggest?: SuggestFor): Topic[] => {
 };
 
 /** One link on the About page, as stored in settings.aboutLinks. */
+const DEPARTMENT_SKIES: Record<string, string> = { 'computer science': 'code', robotics: 'robot-arm', physics: 'wave', mathematics: 'sigma', statistics: 'spectrum', philosophy: 'turnstile' };
+
+/** Courses by department (their "category" in the admin), both in stored order. */
+export const groupCourses = (courses: Course[]): [string, Course[]][] => {
+  const groups = new Map<string, Course[]>();
+  for (const c of courses) {
+    const name = c.department?.trim() || 'Other courses';
+    groups.set(name, [...(groups.get(name) ?? []), c]);
+  }
+  return [...groups];
+};
+
+/** Coursework for the sky: one entry (so one constellation) per department, in stored order. */
+export const buildCourses = (courses: Course[], taken: string[]): Entry[] => {
+  const used = new Set(taken);
+  return groupCourses(courses).map(([name, list]) => {
+    const wish = DEPARTMENT_SKIES[name.toLowerCase()];
+    const sky = wish && wish in CONSTELLATIONS && !used.has(wish) ? wish : pickSky(name, used);
+    used.add(sky);
+    return {
+      key: `courses:${name}`, topic: 'Courses', title: name, meta: '', full: name,
+      org: `${list.length} ${list.length === 1 ? 'course' : 'courses'}`, date: '', body: '', tags: '', facts: [], photos: [],
+      link: '', url: '', sky, featured: false, player: '', source: { list: 'courses', department: name },
+    };
+  });
+};
+
 export interface AboutLink {
   label: string;
   url: string;
