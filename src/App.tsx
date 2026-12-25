@@ -4,7 +4,7 @@ import MeteorCursor from './components/MeteorCursor';
 import ErrorBoundary from './components/ErrorBoundary';
 import ResumePage from './site/ResumePage';
 import SkyHome from './site/SkyHome';
-import Spin from './site/Spin';
+import Band from './site/Band';
 import { reducedMotion, useCalm } from './lib/motion';
 // About is a few KB and shares everything else with the homepage; bundling it saves a
 // round trip before its photo (the LCP element) can even be discovered.
@@ -84,7 +84,7 @@ const AppContent = () => {
 
       <div key={page} className={`page is-${page}${leaving ? ' leaving' : ''}`}>
       {page !== 'sky' && !shown.pathname.startsWith('/admin') && <Galaxy />}
-      {page === 'resume' && !calm && <Spin />}
+      {page === 'resume' && <Band />}
       {/* Keyed by path so navigating away from a broken page clears the error. */}
       <ErrorBoundary key={shown.pathname}>
       <Suspense fallback={<div className="min-h-screen" />}>
