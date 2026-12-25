@@ -236,7 +236,8 @@ const create: CreateWorld = (cv, opt) => {
   let CELL_H = 1.44;
   let place: Place = { ...opt.start };
   const room = (covered: { right: number; bottom: number }) => {
-    const over = w > 900 ? 118 : 108, under = covered.bottom ? covered.bottom + 12 : w > 900 ? 92 : 150;
+    const head = cv.parentElement?.querySelector<HTMLElement>('.sky-head')?.offsetHeight ?? 0; // taller with a portrait
+    const over = Math.max(w > 900 ? 118 : 108, head), under = covered.bottom ? covered.bottom + 12 : w > 900 ? 92 : 150;
     return { x: (w - covered.right) / 2, y: (over + h - under) / 2, w: Math.max(120, w - covered.right - (w > 900 ? 90 : 24)), h: Math.max(120, h - over - under) };
   };
   /** How far back you stand to see all of an arm's constellations. */
