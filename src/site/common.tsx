@@ -40,7 +40,7 @@ export const CloseX = ({ onClick, dataClose }: { onClick: () => void; dataClose?
 );
 
 /** Portrait, name and tagline (Resume page only) plus the page/contact nav, shared by both pages. */
-export const SiteHeader = ({ current }: { current: 'resume' | 'about' }) => {
+export const SiteHeader = ({ current }: { current: 'sky' | 'resume' | 'about' }) => {
   const { settings } = useData();
   const name = settings.name?.trim() || '';
   const tagline = settings.tagline?.trim() || '';
@@ -62,7 +62,8 @@ export const SiteHeader = ({ current }: { current: 'resume' | 'about' }) => {
         </div>
       </div>}
       <nav aria-label="Pages and contact" style={{ display: 'flex', flexWrap: 'wrap', gap: '0 18px', fontSize: 17 }}>
-        <Link to="/" aria-current={current === 'resume' ? 'page' : undefined} style={navA}>Resume</Link>
+        <Link to="/" aria-current={current === 'sky' ? 'page' : undefined} style={navA}>Sky</Link>
+        <Link to="/resume" aria-current={current === 'resume' ? 'page' : undefined} style={navA}>Resume</Link>
         <Link to="/about" aria-current={current === 'about' ? 'page' : undefined} style={navA}>About me</Link>
         {email && <a href={email} style={navA}>Email</a>}
         {linkedin && <a href={linkedin} style={navA}>LinkedIn</a>}

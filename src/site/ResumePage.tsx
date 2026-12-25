@@ -1,12 +1,9 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useData } from '../context/DataContext';
 import { buildTopics, type Entry, type Topic, type TopicName } from '../lib/entries';
 import { CloseX, EntryButton, EntryDetail, SiteHeader, StarIcon } from './common';
 import { S, entrySel, isPlaceholder, reducedMotion, useAim, usePointerMoved, useSky } from './util';
 import '../styles/site.css';
-
-const loadSky = () => import('./Stargazing');
-const Stargazing = lazy(loadSky);
 
 interface Ui {
   /** Selected entry key ('' = the default one). */
@@ -20,7 +17,7 @@ interface Ui {
 
 const words = (q: string) => q.toLowerCase().split(/\s+/).filter(Boolean);
 const matches = (x: Entry, q: string) => {
-  const text = [x.title, x.full, x.meta, x.org, x.date, x.body, x.tags].join(' ').toLowerCase();
+  const text = [x.title, x.full, x.meta, x.org, x.body, x.tags].join(' ').toLowerCase();
   return words(q).every((w) => text.includes(w));
 };
 
@@ -52,9 +49,6 @@ const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) 
   const sel = cur?.key ?? '';
   const open = ui.open && !!cur;
   const focus = open || !!page;
-
-  /** The full-screen sky is open. */
-  const [gazing, setGazing] = useState(false);
 
   const shell = useRef<HTMLDivElement>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -114,7 +108,6 @@ const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) 
   };
   const keys = (e: { key: string }) => {
     if (e.key !== 'Escape') return;
-    if (gazing) { setGazing(false); aim(['[data-gaze]']); return; }
     if (open && page) toList();
     else if (open) close();
     else if (page && ui.q) search('');
@@ -170,11 +163,6 @@ const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) 
           </div>
           <div ref={stage} className={focus ? 'sky open' : 'sky'} style={S.stage}>
             <canvas ref={cv} aria-hidden="true" style={S.canvas} />
-            {!focus && all.length > 0 && (
-              <button type="button" className="gaze-open" data-gaze="1" onPointerEnter={() => { void loadSky(); }} onFocus={() => { void loadSky(); }} onClick={() => setGazing(true)}>
-                See the whole sky
-              </button>
-            )}
             {page && !open && (
               <section className="detail every arrive" aria-label={findLabel} style={{ position: 'absolute', inset: 0, boxSizing: 'border-box' }}>
                 <div style={S.topBar}><CloseX dataClose onClick={leave} /></div>
@@ -209,13 +197,6 @@ const ResumePage = ({ initialPage = null }: { initialPage?: TopicName | null }) 
           </div>
         </main>
       </div>
-      {gazing && (
-        <Suspense fallback={null}>
-          <Stargazing topics={topics} from={sel}
-            onClose={() => { setGazing(false); aim(['[data-gaze]']); }}
-            onOpen={(e) => { setGazing(false); show({ sel: e.key, open: true, page: null, q: '' }); aim([entrySel(e.key), '[data-entry]']); }} />
-        </Suspense>
-      )}
     </div>
   );
 };

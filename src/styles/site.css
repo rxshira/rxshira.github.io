@@ -71,12 +71,17 @@
 /* last, so it beats the pages' own 1199px/1080px nav rule (as in the design) */
 @media (max-width:480px){.site .shell nav{font-size:15px!important;column-gap:12px!important}}
 
-/* ---------------------------------------------------------------- Stargazing (the whole sky) */
-.site .gaze-open{position:absolute;left:50%;bottom:0;transform:translateX(-50%);min-height:44px;padding:0 18px;appearance:none;border:1px solid #7B7F8D;border-radius:8px;background:rgba(12,13,17,.72);font:inherit;font-size:16px;color:#F1F1EE;white-space:nowrap;cursor:pointer;transition:border-color .2s}.site .gaze-open:hover{border-color:#F1F1EE}
-@media (max-width:1199px){.pg-resume .bal .sky:not(.open){margin-bottom:52px}.site .gaze-open{bottom:-52px}}
-.site .gaze{position:fixed;inset:0;z-index:20;overflow:hidden;background:#08090D;color:#F1F1EE;font-family:'Schibsted Grotesk',sans-serif;outline:0;animation:site-arrive .4s ease-out}
-.site .gaze canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
-.site .gaze-x{position:absolute;z-index:2;top:clamp(12px,3vh,28px);right:clamp(12px,4vw,56px);display:flex}
-.site .gaze-tip{position:absolute;z-index:1;top:clamp(20px,4vh,38px);left:clamp(20px,5vw,64px);margin:0;max-width:calc(100% - 130px);font-size:16px;line-height:1.35;color:#F1F1EE;text-shadow:0 0 10px #08090D,0 0 4px #08090D;transition:opacity .6s;pointer-events:none}
-.site .gaze-label{position:absolute;top:0;left:0;padding:6px 8px;appearance:none;border:0;background:none;font:inherit;font-size:16px;line-height:1.2;color:#C3C5CD;white-space:nowrap;text-shadow:0 0 8px #08090D,0 0 3px #08090D;cursor:pointer;transition:opacity .3s,color .2s}.site .gaze-label:hover,.site .gaze-label.hot{color:#FFFFFF}
-@media (prefers-reduced-motion:reduce){.site .gaze{animation:none}}
+/* ---------------------------------------------------------------- Sky (the homepage) */
+.pg-sky{position:fixed;inset:0;overflow:hidden;background:#08090D;color:#F1F1EE;font-family:'Schibsted Grotesk',sans-serif;font-size:17px;line-height:1.4}
+.pg-sky>canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
+.sky-tags{position:absolute;inset:0;pointer-events:none}
+.sky-tag{position:absolute;top:0;left:0;padding:5px 8px;appearance:none;border:0;background:none;font:inherit;font-size:16px;line-height:1.2;color:#C3C5CD;white-space:nowrap;text-shadow:0 0 8px #08090D,0 0 3px #08090D;cursor:pointer;opacity:0;transition:opacity .3s,color .2s}
+.sky-tag.big{font-size:clamp(20px,2.7vh,26px);font-weight:600;letter-spacing:-.025em;color:#F1F1EE}.sky-tag:hover,.sky-tag.hot{color:#FFFFFF}
+.sky-head{position:absolute;z-index:2;top:0;left:0;right:0;padding:clamp(16px,3.4vh,32px) clamp(20px,5vw,64px);pointer-events:none;background:linear-gradient(rgba(8,9,13,.72),rgba(8,9,13,0))}.sky-head a,.sky-head h1{pointer-events:auto}
+.sky-bar{position:absolute;z-index:2;left:0;right:0;bottom:0;display:flex;gap:4px;justify-content:safe center;overflow-x:auto;scrollbar-width:none;padding:10px clamp(12px,5vw,64px) max(14px,env(safe-area-inset-bottom))}
+.sky-bar button,.sky-pick button{flex:0 0 auto;min-height:44px;padding:0 14px;appearance:none;border:0;border-radius:8px;background:none;font:inherit;font-size:16px;color:#C3C5CD;cursor:pointer;transition:color .2s,background .2s}.sky-bar button:hover{color:#FFFFFF}.sky-bar button[aria-pressed=true]{color:#FFFFFF;font-weight:600;background:rgba(241,241,238,.12)}
+.sky-panel{position:absolute;z-index:3;top:clamp(110px,17vh,150px);right:clamp(20px,5vw,64px);bottom:84px;width:min(460px,38vw);display:flex;flex-direction:column}
+.sky-x{position:absolute;z-index:1;top:-6px;right:0}.sky-panel h2{padding-right:56px}
+.sky-tip{position:absolute;z-index:1;left:0;right:0;bottom:74px;margin:0;text-align:center;font-size:16px;color:#C3C5CD;text-shadow:0 0 8px #08090D;pointer-events:none}
+.sky-pick{position:absolute;z-index:4;right:clamp(20px,5vw,64px);top:clamp(92px,14vh,124px);display:flex;align-items:center;font-size:14px;color:#AEB0B8}.sky-pick button{min-height:36px;padding:0 8px;font-size:14px}.sky-pick button[aria-pressed=true]{color:#FFFFFF;text-decoration:underline;text-underline-offset:.25em}.pg-sky:has(.sky-panel) .sky-pick{display:none}
+@media (max-width:900px){.sky-panel{top:auto;left:0;right:0;bottom:0;width:auto;height:56vh;padding:18px 20px;background:#0C0D11;border-top:1px solid #3F424E;border-radius:14px 14px 0 0}.sky-x{top:12px;right:16px}.sky-pick{top:auto;bottom:104px;left:0;right:0;justify-content:center}.sky-head{padding:16px 20px}.sky-head nav{font-size:15px!important;column-gap:14px!important}.sky-bar{justify-content:flex-start}}

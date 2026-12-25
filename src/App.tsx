@@ -3,6 +3,7 @@ import { HashRouter as Router, Routes, Route, Navigate, useLocation } from 'reac
 import MeteorCursor from './components/MeteorCursor';
 import ErrorBoundary from './components/ErrorBoundary';
 import ResumePage from './site/ResumePage';
+import SkyHome from './site/SkyHome';
 // About is a few KB and shares everything else with the homepage; bundling it saves a
 // round trip before its photo (the LCP element) can even be discovered.
 import AboutPage from './site/AboutPage';
@@ -51,14 +52,15 @@ const AppContent = () => {
 
   return (
     <div className="min-h-screen bg-night text-ink font-grotesk antialiased relative isolate overflow-x-hidden">
-      {!isAdmin && <Galaxy />}
+      {!isAdmin && location.pathname !== '/' && <Galaxy />}
       {showCursorTrail && <MeteorCursor />}
 
       {/* Keyed by path so navigating away from a broken page clears the error. */}
       <ErrorBoundary key={location.pathname}>
       <Suspense fallback={<div className="min-h-screen" />}>
       <Routes>
-        <Route path="/" element={<ResumePage key="home" />} />
+        <Route path="/" element={<SkyHome />} />
+        <Route path="/resume" element={<ResumePage key="resume" />} />
         <Route path="/about" element={<AboutPage />} />
         {/* Old deep links: the Resume page with that topic's "See more" list open. */}
         <Route path="/projects" element={<ResumePage key="projects" initialPage="Projects" />} />
