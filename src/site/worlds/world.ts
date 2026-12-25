@@ -86,7 +86,7 @@ export const createTags = (ids: string[], find: (id: string) => HTMLElement | nu
     const kept: number[][] = [], shown = new Set<string>();
     for (const g of [...tags].sort((a, b) => a.rank - b.rank)) {
       const el = find(g.id);
-      if (!el) continue;
+      if (!el || !Number.isFinite(g.x + g.y)) continue;
       const [tw, th] = size.get(g.id) ?? [el.offsetWidth, el.offsetHeight];
       if (tw) size.set(g.id, [tw, th]);
       const x = clamp(g.x - tw / 2, 6, Math.max(6, w - tw - 6));

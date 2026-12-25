@@ -466,6 +466,7 @@ const create: CreateWorld = (cv, opt) => {
   };
   const down = (e: PointerEvent) => { cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, local(e)); drag = true; went = fingers.size > 1 ? 99 : 0; sy = sp = 0; last = e.timeStamp; };
   const move = (e: PointerEvent) => {
+    if (!w || !h) return; // not measured yet: dividing by it would poison the camera for good
     const [x, y] = local(e), was = fingers.get(e.pointerId);
     if (e.pointerType === 'mouse') { nx = x / w - 0.5; ny = y / h - 0.5; }
     if (!was) { hot = pick(x, y); cv.style.cursor = hot ? 'pointer' : 'grab'; redraw(); return; }
@@ -552,10 +553,11 @@ const create: CreateWorld = (cv, opt) => {
     raf = requestAnimationFrame(frame);
   };
   const wake = () => { cancelAnimationFrame(raf); raf = 0; prev = performance.now() / 1000; if (!still && !document.hidden) raf = requestAnimationFrame(frame); };
+  shape(); // before any mouse event can arrive
   const hands: [string, (e: never) => void, AddEventListenerOptions?][] = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up], ['pointerleave', leave], ['wheel', wheel, { passive: false }], ['webglcontextlost', lost], ['webglcontextrestored', found]];
   for (const [n, fn, o] of hands) cv.addEventListener(n, fn as EventListener, o);
   document.addEventListener('visibilitychange', wake);
-  const ro = new ResizeObserver(shape);
+  const ro = new ResizeObserver(() => { if (!begun || cv.clientWidth !== w || cv.clientHeight !== h) shape(); });
   ro.observe(cv);
   void document.fonts?.ready.then(() => { if (!dead) { placeTags.forget(); redraw(); } });
   wake();
