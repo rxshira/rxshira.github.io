@@ -17,52 +17,89 @@ import { clamp, mix, random, smooth, sprite } from './worlds/world';
  */
 type Kind = 'main' | 'giant' | 'super';
 interface Star { course: Course; term: number; kind: Kind; age: number; x: number; y: number; r: number; wide: number }
-interface Plan { stars: Star[]; terms: { name: string; color: string; age: number; x: number; y: number; wide: number }[]; w: number; h: number; flat: boolean; line: [number, number, number][]; note: { x: number; y: number }; keys: { text: string; x: number; y: number }[] }
+/** Where the heading goes: lower left with its line of explanation, there without it, or upper right. */
+type Heading = 'full' | 'short' | 'corner';
+interface Plan { stars: Star[]; terms: { name: string; color: string; age: number; x: number; y: number; wide: number }[]; w: number; h: number; flat: boolean; line: [number, number, number][]; x: number; heading: Heading; /** Size of the text and stars. */ z: number; keys: { text: string; x: number; y: number }[] }
 
 const RADIUS = { main: 8.5, giant: 15, super: 24 };
 const kindOf = (c: Course): Kind => (c.graduate ? 'super' : c.humanities ? 'giant' : 'main');
-const linesOf = (c: Course, wide: number) => Math.ceil(((c.code.length + c.name.length + 2) * 7.9) / Math.max(90, wide));
+
+/** How many lines a course takes in `wide` px, by measuring its words. `size` is that of site.css. */
+const pen = document.createElement('canvas').getContext('2d');
+const linesOf = (c: Course, wide: number, size: number) => {
+  if (!pen) return Math.ceil(((c.code.length + c.name.length + 2) * size * 0.55) / wide);
+  pen.font = `${kindOf(c) === 'main' ? 400 : 500} ${size}px "Schibsted Grotesk", sans-serif`;
+  const space = pen.measureText(' ').width;
+  let lines = 1, x = pen.measureText(c.code).width + 4;
+  for (const word of c.name.split(/\s+/)) {
+    word.split(/(?<=-)/).forEach((part, i) => {
+      const long = pen.measureText(part).width + 0.5, gap = i ? 0 : space;
+      if (x + gap + long > wide) { lines++; x = long; } else x += gap + long;
+    });
+  }
+  return lines;
+};
 
 const plan = (courses: Course[], w: number, h: number): Plan => {
   const groups = groupCourses(courses).filter((g) => g.color);
-  const n = groups.length, side = w > 900 ? Math.min(64, w * 0.05) : 20, step = (w - 2 * side) / n;
-  const terms: Plan['terms'] = [], stars: Star[] = [], keys: Plan['keys'] = [];
+  const n = groups.length, side = w > 900 ? Math.min(64, w * 0.05) : 20, across = w - 2 * side;
   const sorted = groups.map((g) => ({ g, by: (k: Kind) => g.courses.filter((c) => kindOf(c) === k) }));
   const big = w > 1700 ? 1.14 : 1; // the text is larger there (site.css)
-  const tall = (c: Course, wide: number, r: number) => Math.max(2 * r + 12, linesOf(c, wide / big) * 18 * big + 13);
-  const put = (course: Course, term: number, kind: Kind, x: number, y: number, r: number, wide: number) => stars.push({ course, term, kind, age: groups[term].age ?? 0, x, y, r, wide });
 
-  // The diagram, if every semester's column fits.
-  const top = 104, foot = h - 122, hold = (r: number) => step - r - 40;
-  /** Width for a name: each star on the band sits a little further right than the one above. */
-  const room1 = (k: Kind, j: number) => hold(RADIUS[k]) - (k === 'main' ? j * 15 + 4 : k === 'giant' ? 12 : 0);
-  const heights = sorted.map(({ by }) => (['main', 'giant', 'super'] as const).map((k) => by(k).reduce((s, c, j) => s + tall(c, room1(k, j), RADIUS[k]), 0)));
-  const starts = heights.map((_, i) => mix(top + heights[0][1] + heights[0][2] + 26, foot - heights[n - 1][0] - 4, n > 1 ? i / (n - 1) : 0));
-  const flat = step < 205 || heights.some((v, i) => starts[i] + v[0] > foot + 2 || starts[i] - v[1] - v[2] < top - 4) || starts[0] + heights[0][0] + 190 > foot + 30;
-  if (!flat) {
+  /** The diagram, with text and stars at size `z`; null if something would touch. */
+  const diagram = (z: number, heading: Heading): Plan | null => {
+    // A summer is a short term with a class or two: it gets a narrower column.
+    const share = groups.map((g) => (/^summer/i.test(g.name) && g.courses.length < 3 ? 0.7 : 1)), all = share.reduce((a, b) => a + b, 0);
+    const step = share.map((k) => (k / all) * across), left = share.map((_, i) => side + step.slice(0, i).reduce((a, b) => a + b, 0));
+    if (Math.max(...step) < 150) return null;
+    const terms: Plan['terms'] = [], stars: Star[] = [], keys: Plan['keys'] = [], boxes: number[][] = [];
+    const R = { main: RADIUS.main * z, giant: RADIUS.giant * z, super: RADIUS.super * z }, slant = 15 * z, top = 104, foot = h - 122;
+    /** Width for a name. On the band, each star sits a little further right than the one above. */
+    const room = (k: Kind, j: number, i: number) => step[i] - R[k] - 34 - (k === 'main' ? j * slant + 4 : k === 'giant' ? 12 : 0);
+    const tall = (c: Course, k: Kind, j: number, i: number) => Math.max(2 * R[k] + 10, linesOf(c, room(k, j, i), (k === 'main' ? (big > 1 ? 16.5 : 14.5) : big > 1 ? 18 : 16) * z) * 18 * big * z + 13 * z);
+    const put = (course: Course, term: number, kind: Kind, j: number, x: number, y: number, r: number) => {
+      const t = tall(course, kind, j, term), wide = room(kind, j, term);
+      stars.push({ course, term, kind, age: groups[term].age ?? 0, x, y: y + t / 2, r, wide }); boxes.push([x - r, x + r + 9 + wide, y, y + t]);
+      return y + t;
+    };
+    const heights = sorted.map(({ by }, i) => (['main', 'giant', 'super'] as const).map((k) => by(k).reduce((s, c, j) => s + tall(c, k, j, i), 0)));
+    // The band runs from the top left to the bottom right; a tall column shifts just enough to fit.
+    const from = top + heights[0][1] + heights[0][2] + 20 * z, to = foot - heights[n - 1][0] - 4;
+    const starts = heights.map(([main, giants, supers], i) => Math.max(top + giants + supers + 6, Math.min(foot - main - 4, mix(from, to, n > 1 ? (left[i] - side) / (left[n - 1] - side) : 0))));
     sorted.forEach(({ g, by }, i) => {
-      const x0 = side + i * step, age = g.age ?? 0;
-      terms.push({ name: g.name, color: g.color ?? '', age, x: x0, y: h - 104, wide: step });
+      const x0 = left[i], age = g.age ?? 0;
+      terms.push({ name: g.name, color: g.color ?? '', age, x: x0, y: h - 104, wide: step[i] });
       let y = starts[i];
-      by('main').forEach((c, j) => { const r = RADIUS.main * mix(1.35, 0.8, age), t = tall(c, room1('main', j), RADIUS.main); put(c, i, 'main', x0 + 12 + j * 15, y + t / 2, r, room1('main', j)); y += t; });
+      by('main').forEach((c, j) => { y = put(c, i, 'main', j, x0 + 12 + j * slant, y, R.main * mix(1.35, 0.8, age)); });
       // Giants float higher above the band the cooler they are, as the giant branch does.
-      const room = starts[i] - top - heights[i][2] - heights[i][1];
-      y = top + heights[i][2] + room * (i ? 0.5 : 0.3);
-      by('giant').forEach((c, j) => { const t = tall(c, room1('giant', j), RADIUS.giant); put(c, i, 'giant', x0 + 24 + (j % 2) * 12, y + t / 2, RADIUS.giant, room1('giant', j)); y += t; });
+      y = top + heights[i][2] + (starts[i] - top - heights[i][2] - heights[i][1]) * (i ? 0.5 : 0.3);
+      by('giant').forEach((c, j) => { y = put(c, i, 'giant', j, x0 + 24 + (j % 2) * 12, y, R.giant); });
       y = top;
-      by('super').forEach((c) => { const t = tall(c, hold(RADIUS.super), RADIUS.super); put(c, i, 'super', x0 + 30, y + t / 2, RADIUS.super, hold(RADIUS.super)); y += t; });
+      by('super').forEach((c, j) => { y = put(c, i, 'super', j, x0 + 30, y, R.super); });
     });
+    // The heading's own place, as in site.css.
+    const head = heading === 'corner' ? [w - side - 340, w - side - 60, 100, 206] : [side, side + Math.min(330, w * 0.24) + 8, h - 138 - (heading === 'full' ? 168 : 104), h];
+    const hits = (a: number[], b: number[]) => a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2];
+    if (boxes.some((b) => b[3] > foot + 2 || hits(b, head))) return null;
+
     const free = (k: Kind) => sorted.findIndex(({ by }, i) => i > 0 && !by(k).length && (k === 'super' || i > n / 2));
-    const s = free('super'), g = free('giant');
-    if (s > 0 && stars.some((x) => x.kind === 'super')) keys.push({ text: 'Supergiants: grad courses', x: side + s * step + 8, y: top + 14 });
-    if (g > 0 && stars.some((x) => x.kind === 'giant')) keys.push({ text: 'Giants: humanities', x: side + g * step + 8, y: mix(top, starts[g], 0.55) });
+    for (const [k, text, y] of [['super', 'Supergiants: grad courses', () => top + 14], ['giant', 'Giants: humanities', (i: number) => mix(top, starts[i], 0.55)]] as const) {
+      const i = free(k), at = i > 0 ? [left[i] + 8, left[i] + 198, y(i), y(i) + 22] : null;
+      if (at && stars.some((x) => x.kind === k) && !hits(at, head) && !boxes.some((b) => hits(at, b))) keys.push({ text, x: at[0], y: at[2] });
+    }
     const main = stars.filter((x) => x.kind === 'main');
-    const mid = sorted.map((_, i) => { const m = main.filter((x) => x.term === i); return m.length ? [m.reduce((a, x) => a + x.x, 0) / m.length + step * 0.22, m.reduce((a, x) => a + x.y, 0) / m.length, groups[i].age ?? 0] as [number, number, number] : null; }).filter((x) => x !== null);
-    const a = mid[0], z = mid[mid.length - 1];
-    const line = a && z ? [[-60, a[1] - 90, -0.1] as [number, number, number], ...mid, [w + 40, z[1] + 110, 1.1] as [number, number, number]] : [];
-    return { stars, terms, w, h, flat: false, line, note: { x: side, y: 0 }, keys };
+    const mid = sorted.map((_, i) => { const m = main.filter((x) => x.term === i); return m.length ? [m.reduce((a, x) => a + x.x, 0) / m.length + step[i] * 0.22, m.reduce((a, x) => a + x.y, 0) / m.length, groups[i].age ?? 0] as [number, number, number] : null; }).filter((x) => x !== null);
+    const a = mid[0], b = mid[mid.length - 1];
+    const line = a && b ? [[-60, a[1] - 90, -0.1] as [number, number, number], ...mid, [w + 40, b[1] + 110, 1.1] as [number, number, number]] : [];
+    return { stars, terms, w, h, flat: false, line, x: side, heading, z, keys };
+  };
+  if (n) for (const [z, heading] of [[1, 'full'], [1, 'short'], [1, 'corner'], [0.93, 'short'], [0.93, 'corner'], [0.87, 'corner']] as const) {
+    const fits = diagram(z, heading);
+    if (fits) return fits;
   }
 
+  const terms: Plan['terms'] = [], stars: Star[] = [], keys: Plan['keys'] = [];
+  const put = (course: Course, term: number, kind: Kind, x: number, y: number, r: number, wide: number) => stars.push({ course, term, kind, age: groups[term].age ?? 0, x, y, r, wide });
   // Down the page: each semester in turn, its giants first.
   const wide = Math.min(w, 620), x0 = (w - wide) / 2 + side, line: Plan['line'] = [];
   let y = 236;
@@ -72,13 +109,13 @@ const plan = (courses: Course[], w: number, h: number): Plan => {
     y += 44;
     for (const k of ['super', 'giant', 'main'] as const) for (const c of by(k)) {
       const r = k === 'main' ? RADIUS.main * mix(1.25, 0.85, age) : RADIUS[k] * 0.92, x = sway(y), hold2 = wide - side - 104, // clear of the close button
-        t = Math.max(2 * r + 20, linesOf(c, hold2) * 20 + 18);
+        t = Math.max(2 * r + 20, linesOf(c, hold2 - 32, k === 'main' ? 16 : 17) * 20 + 18);
       put(c, i, k, x, y + t / 2, r, hold2 - (x - x0 - 26)); y += t;
     }
     y += 26;
   });
   for (let k = 0; k <= 12; k++) line.push([x0 + 26 + 16 * Math.sin(mix(200, y, k / 12) / 105), mix(200, y, k / 12), k / 12]);
-  return { stars, terms, w, h: Math.max(h, y + 40), flat: true, line, note: { x: x0, y: 0 }, keys };
+  return { stars, terms, w, h: Math.max(h, y + 40), flat: true, line, x: x0, heading: 'short', z: 1, keys };
 };
 
 const paler = (rgb: string, k: number) => rgb.split(',').map((v) => Math.round(mix(Number(v), 255, k))).join(',');
@@ -119,7 +156,7 @@ const glow = (p: Plan) => {
   b.globalCompositeOperation = 'source-over'; b.globalAlpha = 0.34;
   const dark = halo('8,9,13');
   for (const s of p.stars) {
-    const lines = linesOf(s.course, s.wide), W = Math.min(s.wide, (s.course.code.length + s.course.name.length + 2) * 7.9) + 70, H = lines * 20 + 44, x = s.x + s.r - 20;
+    const lines = linesOf(s.course, s.wide, 15 * p.z), W = Math.min(s.wide, (s.course.code.length + s.course.name.length + 2) * 7.9) + 70, H = lines * 20 + 44, x = s.x + s.r - 20;
     b.drawImage(dark, x, s.y - H / 2, W, H); b.drawImage(dark, x, s.y - H / 2, W * 0.7, H); b.drawImage(dark, x + W * 0.3, s.y - H / 2, W * 0.7, H);
   }
   return cv;
@@ -245,7 +282,7 @@ const joins = (stars: Star[]) => {
 const StarChart = ({ courses, leaving, onClose }: { courses: Course[]; leaving: boolean; onClose: () => void }) => {
   const box = useRef<HTMLElement>(null), dust = useRef<HTMLCanvasElement>(null);
   const sky = useRef<ReturnType<typeof fly>>(null), off = useRef(0);
-  const [size, setSize] = useState<[number, number] | null>(null), [on, setOn] = useState(-1);
+  const [size, setSize] = useState<[number, number] | null>(null), [font, setFont] = useState(false), [on, setOn] = useState(-1);
   const calm = useCalm();
   useLayoutEffect(() => {
     const el = box.current;
@@ -259,8 +296,10 @@ const StarChart = ({ courses, leaving, onClose }: { courses: Course[]; leaving: 
     return () => { clearTimeout(wait); ro.disconnect(); };
   }, []);
   // The database hands over a new list even when nothing in it changed: only real changes count.
+  // Names are measured, so lay them out again once their font is there.
+  useEffect(() => { let here = true; void document.fonts?.ready.then(() => { if (here) setFont(true); }); return () => { here = false; }; }, []);
   const key = JSON.stringify(courses);
-  const p = useMemo(() => (size && size[0] && size[1] ? plan(JSON.parse(key) as Course[], ...size) : null), [key, size]);
+  const p = useMemo(() => (size && size[0] && size[1] ? plan(JSON.parse(key) as Course[], ...size) : null), [key, size, font]); // eslint-disable-line react-hooks/exhaustive-deps -- font: see above
   const ready = !!p;
   useLayoutEffect(() => {
     if (!ready || !dust.current) return;
@@ -279,12 +318,12 @@ const StarChart = ({ courses, leaving, onClose }: { courses: Course[]; leaving: 
       onClick={(e) => { if (!(e.target as HTMLElement).closest('li,button,h3,header') && !window.getSelection()?.toString()) onClose(); }}>
       <div className="sky-x"><CloseX onClick={onClose} /></div>
       {p && (
-        <div className="chart" style={{ height: p.h }}>
+        <div className="chart" style={{ height: p.h, '--z': p.z } as CSSProperties}>
           <canvas ref={dust} aria-hidden="true" />
-          <header className="chart-title" style={{ left: p.note.x }}>
+          <header className={`chart-title ${p.heading}`} style={p.heading === 'corner' ? {} : { left: p.x }}>
             <h2>Education</h2>
             <Degree />
-            <p>A star chart of my classes. New ones burn hot and blue, old ones cool to red. Humanities are the giants, grad courses the supergiants.</p>
+            {p.heading === 'full' && <p>A star chart of my classes. New ones burn hot and blue, old ones cool to red. Humanities are the giants, grad courses the supergiants.</p>}
           </header>
           {!p.flat && <div className="chart-scale" aria-hidden="true" style={{ top: p.h - 112, left: p.terms[0]?.x, right: p.terms[0]?.x, background: `linear-gradient(90deg,${p.terms.map((t) => `rgb(${t.color})`).join(',')})` }} />}
           {p.keys.map((k) => <p key={k.text} className="chart-key" aria-hidden="true" style={{ left: k.x, top: k.y }}>{k.text}</p>)}
@@ -305,7 +344,7 @@ const StarChart = ({ courses, leaving, onClose }: { courses: Course[]; leaving: 
               </section>
             );
           })}
-          {rest.length > 0 && <p className="chart-rest" style={{ left: p.note.x }}>Also: {rest.flatMap((g) => g.courses).map((c) => `${c.code} ${c.name}`).join(', ')}</p>}
+          {rest.length > 0 && <p className="chart-rest" style={{ left: p.x }}>Also: {rest.flatMap((g) => g.courses).map((c) => `${c.code} ${c.name}`).join(', ')}</p>}
         </div>
       )}
     </article>

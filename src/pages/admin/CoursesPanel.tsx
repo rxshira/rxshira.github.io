@@ -18,6 +18,18 @@ const Tick = ({ label, checked, onChange }: { label: string; checked: boolean; o
   </label>
 );
 
+/** Every course is one or the other. `of` tells its two buttons apart from the other courses'. */
+const Field = ({ of, humanities, onChange }: { of: string; humanities: boolean; onChange: (humanities: boolean) => void }) => (
+  <fieldset className="inline-flex shrink-0 rounded-lg border border-line p-0.5">
+    <legend className="sr-only">STEM or humanities</legend>
+    {([['STEM', false], ['Humanities', true]] as const).map(([label, value]) => (
+      <label key={label} className={`inline-flex items-center min-h-[38px] px-3 rounded-md text-[15px] cursor-pointer select-none has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 ${humanities === value ? 'bg-[#F1F1EE] text-[#08090D] font-medium' : 'text-soft'}`}>
+        <input type="radio" name={`field:${of}`} className="sr-only" checked={humanities === value} onChange={() => onChange(value)} />{label}
+      </label>
+    ))}
+  </fieldset>
+);
+
 export const CoursesPanel = ({ courses, settings, onSettings, onAdd, onUpdate, onDelete, onMove }: {
   courses: Course[];
   settings: SiteSettings;
@@ -37,7 +49,7 @@ export const CoursesPanel = ({ courses, settings, onSettings, onAdd, onUpdate, o
   return (
     <div className="space-y-6">
       <PageHead title="Education">Your degree and coursework. Each edit saves when you leave the field.</PageHead>
-      <Banner tone="info">Shown on the Resume page and in the sky's Education arm, by semester, newest first. Within a semester, in this order. On the star chart, humanities are giants and grad courses supergiants.</Banner>
+      <Banner tone="info">Shown on the Resume page and in the sky's Education arm, by semester, newest first. Within a semester, in this order. Summers count too: write "Summer 2025". On the star chart, humanities are giants and grad courses supergiants.</Banner>
 
       <div className="grid gap-2 sm:grid-cols-2">
         {([['degree', 'Degree', 'B.S. in …'], ['school', 'School', 'University']] as const).map(([k, label, hint]) => (
@@ -55,8 +67,8 @@ export const CoursesPanel = ({ courses, settings, onSettings, onAdd, onUpdate, o
         <input className={input} placeholder="Name" aria-label="New course name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
         <input className={input} list="terms" placeholder="Semester, e.g. Fall 2026" aria-label="New course semester" value={draft.term ?? ''}
           onChange={(e) => { e.target.setCustomValidity(badTerm(e.target.value) ? 'Write it like "Fall 2026".' : ''); setDraft({ ...draft, term: e.target.value }); }} />
-        <div className="flex gap-3"><Tick label="Grad" checked={!!draft.graduate} onChange={(graduate) => setDraft({ ...draft, graduate })} />
-          <Tick label="Humanities" checked={!!draft.humanities} onChange={(humanities) => setDraft({ ...draft, humanities })} /></div>
+        <div className="flex gap-3"><Field of="new" humanities={!!draft.humanities} onChange={(humanities) => setDraft({ ...draft, humanities })} />
+          <Tick label="Grad" checked={!!draft.graduate} onChange={(graduate) => setDraft({ ...draft, graduate })} /></div>
         <button type="submit" className={btnPrimary}>Add course</button>
       </form>
 
@@ -77,8 +89,8 @@ export const CoursesPanel = ({ courses, settings, onSettings, onAdd, onUpdate, o
                     e.target.setCustomValidity(bad ? 'Write it like "Fall 2026".' : '');
                     if (bad) e.target.reportValidity(); else if (v !== (c.term || '')) onUpdate(c.code, { ...c, term: v });
                   }} />
-                <div className="flex gap-3"><Tick label="Grad" checked={!!c.graduate} onChange={(graduate) => onUpdate(c.code, { ...c, graduate })} />
-                  <Tick label="Humanities" checked={!!c.humanities} onChange={(humanities) => onUpdate(c.code, { ...c, humanities })} /></div>
+                <div className="flex gap-3"><Field of={c.code} humanities={!!c.humanities} onChange={(humanities) => onUpdate(c.code, { ...c, humanities })} />
+                  <Tick label="Grad" checked={!!c.graduate} onChange={(graduate) => onUpdate(c.code, { ...c, graduate })} /></div>
               </div>
               <button type="button" aria-label={`Delete ${c.code}`} onClick={() => onDelete(c)} className={`${btnIcon} ${danger}`}>
                 <Trash2 className="w-4 h-4" />

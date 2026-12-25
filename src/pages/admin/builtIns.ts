@@ -67,6 +67,8 @@ const NEW_COURSES: Course[] = [
   { code: '36-218', name: 'Probability Theory for Computer Scientists', department: 'Statistics' },
   { code: '80-150', name: 'Nature of Reason', department: 'Philosophy', humanities: true },
 ].map((c) => ({ ...c, term: 'Fall 2026' })).concat([
+  { code: '18-213', name: 'Introduction to Computer Systems', department: 'Computer Science', term: 'Summer 2025' },
+  { code: '15-051', name: 'Discrete Math Primer', department: 'Computer Science', term: 'Summer 2024' },
   { code: '76-270', name: 'Writing for the Professions', department: 'English', humanities: true, term: 'Spring 2026' },
   { code: '82-293', name: 'Russian Cinema: From the Bolshevik Revolution to Putin\'s Russia', department: 'Russian Studies', humanities: true, term: 'Fall 2025' },
   { code: '76-106', name: 'Writing about Literature, Art and Culture', department: 'English', humanities: true, term: 'Spring 2025' },
