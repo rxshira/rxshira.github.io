@@ -4,7 +4,7 @@ import { createSky, type Sky, type SkyOptions, type SkyState } from './sky';
 // Inline styles copied from the design markup. They stay inline (not in site.css) on
 // purpose: several of the design's class rules use !important to override exactly these.
 export const S = {
-  shell: { boxSizing: 'border-box', background: '#0C0D11', color: '#F1F1EE', fontFamily: "'Schibsted Grotesk', sans-serif", fontSize: 17, lineHeight: 1.4 },
+  shell: { boxSizing: 'border-box', color: '#F1F1EE', fontFamily: "'Schibsted Grotesk', sans-serif", fontSize: 17, lineHeight: 1.4 },
   entry: { display: 'flex', alignItems: 'flex-start', gap: 14, width: '100%', appearance: 'none', background: 'none', border: 0, padding: 0, font: 'inherit', textAlign: 'left', color: '#F1F1EE', cursor: 'pointer' },
   t: { display: 'block', fontWeight: 500, lineHeight: 1.2, letterSpacing: '-0.02em', overflowWrap: 'anywhere' },
   m: { display: 'block', fontSize: 15, lineHeight: 1.3, color: '#C3C5CD', overflow: 'hidden', textOverflow: 'ellipsis' },

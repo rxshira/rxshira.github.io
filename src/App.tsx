@@ -6,6 +6,7 @@ import ResumePage from './site/ResumePage';
 // About is a few KB and shares everything else with the homepage; bundling it saves a
 // round trip before its photo (the LCP element) can even be discovered.
 import AboutPage from './site/AboutPage';
+import Galaxy from './site/Galaxy';
 
 // Secondary routes load on demand so the homepage doesn't download the admin panel,
 // the carpool demo and friends up front. Only AuthLayout routes load Firebase Auth.
@@ -31,6 +32,7 @@ const ScrollToTop = () => {
 const AppContent = () => {
   const location = useLocation();
   const isCarpool = location.pathname.startsWith('/carpool');
+  const isAdmin = location.pathname.startsWith('/admin');
 
   // Hard isolation for carpool routes to prevent DOM conflicts with main site effects
   if (isCarpool) {
@@ -48,7 +50,8 @@ const AppContent = () => {
   }
 
   return (
-    <div className="min-h-screen bg-night text-ink font-grotesk antialiased relative overflow-x-hidden">
+    <div className="min-h-screen bg-night text-ink font-grotesk antialiased relative isolate overflow-x-hidden">
+      {!isAdmin && <Galaxy />}
       {showCursorTrail && <MeteorCursor />}
 
       {/* Keyed by path so navigating away from a broken page clears the error. */}
