@@ -8,7 +8,7 @@ import { clamp, mix, random, smooth, sprite } from './worlds/world';
 /**
  * The Education arm: its stars rearrange into a river of every course that you scroll down,
  * coloured as on a Hertzsprung-Russell diagram: this semester hot and blue, the first one cool
- * and red. Humanities are giants, grad courses supergiants. (Tag wide-star-chart has the
+ * and red. STEM classes are giants, grad courses supergiants, humanities smaller stars. (Tag wide-star-chart has the
  * diagram itself, spread across the window.)
  *
  * `plan` places everything. The courses are ordinary elements that CSS lights and animates, over
@@ -20,7 +20,7 @@ interface Star { course: Course; term: number; kind: Kind; age: number; x: numbe
 interface Plan { stars: Star[]; terms: { name: string; color: string; age: number; x: number; y: number; wide: number }[]; w: number; h: number; /** The band the stars lie along: points and their age. */ line: [number, number, number][]; x: number }
 
 const RADIUS = { main: 8.5, giant: 15, super: 24 };
-const kindOf = (c: Course): Kind => (c.graduate ? 'super' : c.humanities ? 'giant' : 'main');
+const kindOf = (c: Course): Kind => (c.graduate ? 'super' : c.humanities ? 'main' : 'giant');
 
 /** How many lines a course takes in `wide` px, by measuring its words. `size` is that of site.css. */
 const pen = document.createElement('canvas').getContext('2d');
@@ -286,7 +286,7 @@ const StarChart = ({ courses, leaving, onClose }: { courses: Course[]; leaving: 
           <header ref={title} className="chart-title" style={{ left: p.x }}>
             <h2>Education</h2>
             <Degree />
-            <p>Every star is a class. New semesters burn hot and blue, old ones cool to red. Humanities are giants, grad courses supergiants.</p>
+            <p>Every star is a class. New semesters burn hot and blue, old ones cool to red.</p>
           </header>
           {p.terms.map((t, i) => {
             const own = p.stars.filter((s) => s.term === i);

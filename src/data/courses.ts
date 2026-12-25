@@ -3,7 +3,7 @@ export interface Course {
   name: string;
   department: string;
   graduate?: boolean;
-  /** Shown among the giants on the star chart. */
+  /** Not STEM: a smaller star on the star chart, where STEM classes are giants. */
   humanities?: boolean;
   /** Semester taken, e.g. "Fall 2026". */
   term?: string;

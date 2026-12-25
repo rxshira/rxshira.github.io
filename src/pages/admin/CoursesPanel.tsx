@@ -103,7 +103,7 @@ export const CoursesPanel = ({ courses, settings, onSettings, onAdd, onUpdate, o
   return (
     <div className="space-y-6">
       <PageHead title="Education">Your degree and coursework. Each edit saves when you leave the field.</PageHead>
-      <Banner tone="info">Shown on the Resume page and in the sky's Education arm, by semester, newest first. Within a semester, in this order. Summers count too: write "Summer 2025". On the star chart, humanities are giants and grad courses supergiants.</Banner>
+      <Banner tone="info">Shown on the Resume page and in the sky's Education arm, by semester, newest first. Within a semester, in this order. Summers count too: write "Summer 2025". On the star chart, STEM classes are giants, grad courses supergiants and humanities smaller stars.</Banner>
 
       <div className="grid gap-2 sm:grid-cols-2">
         {([['degree', 'Degree', 'B.S. in …'], ['school', 'School', 'University']] as const).map(([k, label, hint]) => (
