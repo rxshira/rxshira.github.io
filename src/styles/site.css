@@ -30,7 +30,7 @@
 
 /* ---------------------------------------------------------------- Resume (index.html) */
 .pg-resume .detail{--top:clamp(96px,17vh,150px)}
-@media (max-width:1199px){.pg-resume nav{font-size:16px!important;column-gap:16px!important}.pg-resume .shell{height:auto;--row:52px;--big:22px;--small:19px;gap:28px}.pg-resume .body-row{grid-template-columns:minmax(0,1fr);gap:28px}.pg-resume .sky{order:-1;height:280px}.pg-resume .sky.open{position:fixed!important;inset:0;height:auto;z-index:9;background:#0C0D11}.pg-resume .sky.open .detail{padding:20px}}
+@media (max-width:1199px){.pg-resume nav{font-size:16px!important;column-gap:16px!important}.pg-resume .shell{height:auto;--row:52px;--big:22px;--small:19px;gap:28px}.pg-resume .body-row{grid-template-columns:minmax(0,1fr);gap:28px}.pg-resume .sky{order:-1;height:280px}.pg-resume .sky.open{position:fixed!important;inset:0;height:auto;z-index:9;background:rgba(10,11,16,.74);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);animation:site-arrive .35s ease-out}.pg-resume .sky.open .detail{padding:20px}}
 .pg-resume .bal{grid-template-columns:minmax(0,1.98fr) minmax(0,1fr)!important;gap:0 clamp(36px,4vw,72px)!important;padding-top:clamp(2px,2vh,22px)}
 .pg-resume .groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,5vh,56px) clamp(22px,2.2vw,44px);align-content:start}
 .pg-resume .group{border-top:1px solid #3F424E;padding-top:clamp(9px,1.7vh,16px)}
@@ -59,7 +59,7 @@
 
 /* ---------------------------------------------------------------- About (about.html) */
 .pg-about .detail{--top:clamp(104px,20vh,164px)}
-@media (max-width:1080px){.pg-about nav{font-size:16px!important;column-gap:16px!important}.pg-about .shell{height:auto;--row:52px;--big:22px;--small:19px;gap:28px}.pg-about .body-row{grid-template-columns:minmax(0,1fr);gap:28px}.pg-about .sky{order:-1;height:280px}.pg-about .sky.open{position:fixed!important;inset:0;height:auto;z-index:9;background:#0C0D11}.pg-about .sky.open .detail{padding:20px}}
+@media (max-width:1080px){.pg-about nav{font-size:16px!important;column-gap:16px!important}.pg-about .shell{height:auto;--row:52px;--big:22px;--small:19px;gap:28px}.pg-about .body-row{grid-template-columns:minmax(0,1fr);gap:28px}.pg-about .sky{order:-1;height:280px}.pg-about .sky.open{position:fixed!important;inset:0;height:auto;z-index:9;background:rgba(10,11,16,.74);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);animation:site-arrive .35s ease-out}.pg-about .sky.open .detail{padding:20px}}
 .pg-about .shell{--tp:clamp(50px,7.6vh,74px);--th:clamp(24px,3.6vh,32px);--big:clamp(18px,2.4vh,22px)}
 .pg-about .three{grid-template-columns:auto minmax(0,1fr) minmax(0,1.3fr)!important;gap:0 clamp(40px,6vw,104px)!important;padding-top:clamp(4px,2.4vh,26px)}
 .pg-about .about{grid-template-columns:minmax(0,.95fr) minmax(0,.8fr) minmax(0,1.25fr)!important;gap:0 clamp(32px,4.4vw,72px)!important}
@@ -84,7 +84,12 @@
 .sky-panel{position:absolute;z-index:3;top:clamp(110px,17vh,150px);right:clamp(20px,5vw,64px);bottom:84px;width:min(460px,38vw);display:flex;flex-direction:column}
 .sky-x{position:absolute;z-index:1;top:-6px;right:0}.sky-panel h2{padding-right:56px}
 .sky-tip{position:absolute;z-index:1;left:0;right:0;bottom:74px;margin:0;text-align:center;font-size:16px;color:#C3C5CD;text-shadow:0 0 8px #08090D;pointer-events:none}
-@media (max-width:900px){.sky-panel{top:auto;left:0;right:0;bottom:0;width:auto;height:56vh;padding:18px 20px;background:#0C0D11;border-top:1px solid #3F424E;border-radius:14px 14px 0 0}.sky-x{top:12px;right:16px}.sky-tag{max-width:168px}.sky-head{padding:16px 20px}.sky-head nav{font-size:15px!important;column-gap:14px!important}.sky-bar{justify-content:flex-start}}
+@media (max-width:900px){.sky-panel{top:auto;left:0;right:0;bottom:0;width:auto;height:56vh;padding:18px 20px;animation:none!important}
+/* No sheet: the sky itself goes soft and dark behind the text, fading in from nothing at the top. */
+.sky-panel::before{content:'';position:absolute;z-index:-1;inset:-72px 0 0;pointer-events:none;background:linear-gradient(rgba(8,9,13,0),rgba(8,9,13,.5) 90px,rgba(8,9,13,.66));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);-webkit-mask-image:linear-gradient(transparent,#000 110px);mask-image:linear-gradient(transparent,#000 110px);animation:site-arrive .45s ease-out}
+.sky-panel>*{animation:site-arrive .45s ease-out}
+.sky-panel{padding-bottom:0!important}.sky-panel .thin{padding-bottom:44px;-webkit-mask-image:linear-gradient(#000 calc(100% - 48px),transparent);mask-image:linear-gradient(#000 calc(100% - 48px),transparent)}
+.sky-panel~.sky-bar{opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}.sky-x{top:8px;right:16px}.sky-tag{max-width:168px}.sky-head{padding:16px 20px}.sky-head nav{font-size:15px!important;column-gap:14px!important}.sky-bar{justify-content:flex-start}}
 
 /* Courses, all at once by department */
 .course-groups{columns:var(--course-cols,3) 190px;column-gap:clamp(22px,2.2vw,44px)}.course-groups section{break-inside:avoid;padding-bottom:20px}
@@ -98,6 +103,10 @@
 @media (min-width:1200px){.pg-resume .shell{height:auto;min-height:100vh}.pg-resume .sky{position:sticky!important;top:20px;align-self:start;height:calc(100vh - clamp(140px,23vh,190px));min-height:380px}}
 @media (max-width:900px){.sky-panel.listed{width:auto}}
 
+/* One column: what's behind an opened entry fades, so only sky shows through the blur. */
+@media (max-width:1199px){.pg-resume .groups{transition:opacity .3s}.pg-resume .folded .groups{opacity:0}}
+@media (max-width:1080px){.pg-about .bio,.pg-about .picks{transition:opacity .3s}.pg-about .about:has(.sky.open)>:not(.sky){opacity:0}}
+
 /* ---------------------------------------------------------------- Moving between the sky and its pages (see App) */
 .page{position:relative;z-index:1;isolation:isolate}
 .page.is-resume,.page.is-about{animation:page-in .55s ease-out backwards}.page.is-sky{display:none}
@@ -106,4 +115,4 @@
 @keyframes page-in{from{opacity:0}}@keyframes page-surface{from{opacity:0;transform:scale(.965)}}
 .pg-sky{transition:opacity .3s}.pg-sky.gone{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .5s .65s,visibility 0s 1.2s}.pg-sky.to-about{transition:opacity .4s 1.3s,visibility 0s 1.8s}
 .sky-bar,.sky-tip,.sky-head{transition:opacity .5s .55s}.gone .sky-bar,.gone .sky-tip,.gone .sky-head{transition:opacity .3s}.gone .sky-bar,.gone .sky-tip,.to-about .sky-head{opacity:0}
-@media (prefers-reduced-motion:reduce){.page,.page.is-about{animation:none!important}.page.leaving,.pg-sky,.pg-sky.gone{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.sky-panel::before,.sky-panel>*,.site .sky.open{animation:none!important}.page,.page.is-about{animation:none!important}.page.leaving,.pg-sky,.pg-sky.gone{transition:none!important}}
